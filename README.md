@@ -34,14 +34,7 @@ Apply migrations with: `sqlx migrate run`.
 
 ### CLI migration
 
-To migrate off Airtable, I've exported the data as JSON (from the other app), and I wrote the `cli` binary in this project to do so.
-
-You can run it like:
-
-```bash
-# target is also loaded from the env var DATABASE_URL
-cargo run --bin cli -- load --src data/db.json --target "sqlite://data/lmah.db"
-```
+To migrate off Airtable, the `cli` binary in this project fetches directly from Airtable and loads into SQLite.
 
 You want to start from a clean database every time you run the import:
 
@@ -50,6 +43,12 @@ rm data/lmah.db && sqlx database create && sqlx migrate run
 ```
 
 > Note: by default, `sqlx database create` uses `DATABASE_URL`
+
+Then sync the Airtable data into the fresh SQLite db:
+
+```bash
+cargo run --bin cli -- export-airtable --target data/lmah.db
+```
 
 ## Development
 
@@ -72,21 +71,44 @@ systemfd --no-pid -s http::8080 -- watchexec -r -- cargo run --bin server -- --d
 
 ## Notes
 
-### Migration
+### Initial migration
 
 Do once:
 1. google: Create bucket for SQLite litestream replica
 2. google: Authorize the app URL for lmah-qa.lamarieealhonneur.com (app.lamarieealhonneur.com) is already authorized
 
-To build database:
-1. Run the export tool from the scala project (to generate the JSON file)
-2. Create a vanilla database and run the initial migration
-3. Load the data from the json export to the SQLite database (run the `load` cli through `litestream`)
+Build the database locally from Airtable:
 
-To run in prod:
-1. litestream replicate --exec "lmah-rs"
+1. Create a clean database and run the initial migration:
+   ```bash
+   rm -f data/lmah.db && sqlx database create && sqlx migrate run
+   ```
+2. Sync the Airtable data into the fresh SQLite db:
+   ```bash
+   cargo run --bin cli -- export-airtable --target data/lmah.db
+   ```
 
-Once we have the database, deploying will be a matter of starting the app with litestream configured to look at a specific GCP bucket where the data will reside.
+At this point the local database is up-to-date. Replicate it to GCS so the
+deployed app can pick it up via litestream:
+
+```bash
+GOOGLE_APPLICATION_CREDENTIALS=key.json \
+  litestream replicate --once data/lmah.db gs://lmah-db-replica/lmah-qa/v2/lmah.db
+```
+
+Once replicated, keep the replica URL around and update the deployment code in
+the `infra` repo to point at it. That config lives alongside the other
+`databases.lmah` entries and looks like:
+
+```nix
+databases.lmah = {
+  createGroup = true;
+  settings = { replicas = [{ url = "gs://lmah-db-replica/lmah-qa/v2"; }]; };
+};
+```
+
+> The deployment lives in a separate project, so applying the change happens
+> there — just remember the URL has to be bumped to the new replica path.
 
 ### Deployment
 
