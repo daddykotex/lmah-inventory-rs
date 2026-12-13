@@ -13,6 +13,7 @@ fn page(title: &str, body: Markup) -> Markup {
         html lang="fr" {
             (head(title))
             body {
+                (old_version_banner(""))
                 (body)
             }
         }

@@ -2356,6 +2356,7 @@ fn page(title: &str, body: Markup) -> Markup {
             (head(title))
 
             body {
+                (old_version_banner(""))
                 (body)
             }
         }

@@ -9,6 +9,7 @@ fn signin(url: &str) -> Markup {
     let url = format!("/signin?redirect_url={}", url);
     html! {
         body."text-center" {
+            (old_version_banner("fixed-top"))
             form method="POST" action=(url) {
                 div."form-signin" {
                     button."btn btn-lg btn-primary btn-block" type="submit" {
@@ -81,6 +82,7 @@ fn page(title: &str, content: Markup) -> Markup {
             (head(title))
 
             body {
+                (old_version_banner(""))
                 (content)
             }
         }
@@ -251,6 +253,7 @@ pub fn page_wait() -> Markup {
             (head("Veuillez patienter"))
 
             body {
+                (old_version_banner(""))
                 main role="main" {
                     div."container-fluid" {
                         div."row" {

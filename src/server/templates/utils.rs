@@ -205,6 +205,23 @@ fn spinner() -> Markup {
         }
     }
 }
+pub fn old_version_banner(extra_class: &str) -> Markup {
+    let class = format!(
+        "old-version-banner bg-success text-white text-center py-1 small {}",
+        extra_class
+    );
+    html! {
+        div class=(class) {
+            "L'ancienne version de l'application est toujours disponible"
+            (PreEscaped("&nbsp;:"))
+            " "
+            a."font-weight-bold text-white" href="https://appv1.lamarieealhonneur.com" {
+                "appv1.lamarieealhonneur.com"
+            }
+        }
+    }
+}
+
 #[derive(PartialEq)]
 pub enum MenuConstants {
     Factures,
