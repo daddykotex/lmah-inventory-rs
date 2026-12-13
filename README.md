@@ -68,6 +68,22 @@ Run the server in development mode with:
 systemfd --no-pid -s http::8080 -- watchexec -r -- cargo run --bin server -- --db-url "sqlite://data/lmah.db
 ```
 
+### Site JSON API
+
+The public site's product lists (same bytes as `cargo run --bin cli -- sync-site --out <dir>`)
+are served over HTTP for CI pipelines:
+
+- `GET /api/site/robes_de_mariees`
+- `GET /api/site/robes_de_bals`
+- `GET /api/site/robes_de_meres`
+
+Requests must send `Authorization: Bearer $LMAH_SITE_API_SECRET`. A missing/wrong token returns `401`.
+`LMAH_SITE_API_SECRET` is required: the server refuses to start if it is unset or empty. Unknown names return `404`.
+
+```bash
+curl -fsS -H "Authorization: Bearer $LMAH_SITE_API_SECRET" \
+  http://localhost:3000/api/site/robes_de_mariees -o robes_de_mariees.json
+```
 
 ## Notes
 

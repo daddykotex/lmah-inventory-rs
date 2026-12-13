@@ -29,6 +29,7 @@ google-cloud-storage = { version = "1.11.0", features = ["default-rustls-provide
 futures-util = "0.3.32"
 rustls = { version = "0.23.39", features = ["aws_lc_rs"] }
 csv = "1.4.0"
+subtle = "2.6"
 axum-streams = { version = "0.25.0", features = ["csv"] }
 
 # dev

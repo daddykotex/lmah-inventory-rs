@@ -17,6 +17,7 @@ use crate::server::routes::{
     misc::misc_router,
     monitoring::monitoring_router,
     products::product_router,
+    site_api::site_api_router,
 };
 
 async fn redirect_to_factures() -> Redirect {
@@ -97,6 +98,8 @@ pub async fn setup_routes(db_pool: SqlitePool, config: RouterConfig, static_dir:
     let unauthed_routes = Router::new()
         .merge(auth_router())
         .merge(monitoring_router())
+        // Protected by its own bearer-token check, not the cookie session.
+        .merge(site_api_router())
         .nest_service("/static", ServeDir::new(static_dir));
 
     let router = Router::new().merge(authed_routes).merge(unauthed_routes);

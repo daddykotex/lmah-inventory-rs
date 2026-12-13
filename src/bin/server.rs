@@ -60,6 +60,15 @@ pub struct ServerConfig {
     #[arg(long, env = "TEST_MODE", default_value_t = false)]
     test_mode: bool,
 
+    /// Bearer secret for the `/api/site/*` JSON endpoints (required, non-empty).
+    #[arg(
+        long,
+        env = "LMAH_SITE_API_SECRET",
+        hide_env_values = true,
+        value_parser = clap::builder::NonEmptyStringValueParser::new()
+    )]
+    lmah_site_api_secret: String,
+
     /// Directory served under `/static`
     #[arg(long, env = "LMAH_STATIC_DIR", default_value = "static")]
     lmah_static_dir: String,
@@ -104,7 +113,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let pdf_rocket_config = PdfRocketConfig::new(config.lmah_pdf_rocket_api_key);
 
-    let router_config = RouterConfig::new(web_config, google_config, pdf_rocket_config);
+    let router_config = RouterConfig::new(
+        web_config,
+        google_config,
+        pdf_rocket_config,
+        config.lmah_site_api_secret,
+    );
     let app: Router = setup_routes(pool, router_config, config.lmah_static_dir).await;
 
     let mut listenfd = listenfd::ListenFd::from_env();

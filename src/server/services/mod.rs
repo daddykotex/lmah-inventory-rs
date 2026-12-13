@@ -8,5 +8,6 @@ pub mod payments;
 pub mod print;
 pub mod products;
 pub mod refunds;
+pub mod site_export;
 pub mod statuts;
 pub mod storage;

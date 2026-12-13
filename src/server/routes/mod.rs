@@ -13,6 +13,7 @@ pub mod misc;
 pub mod monitoring;
 pub mod products;
 pub mod redirect;
+pub mod site_api;
 
 #[derive(Clone)]
 pub struct WebConfig {
@@ -126,15 +127,27 @@ pub struct RouterConfig {
     web: WebConfig,
     google: GoogleConfig,
     pdf_rocket: PdfRocketConfig,
+    /// Bearer secret protecting `/api/site/*` (LMAH_SITE_API_SECRET).
+    site_api_secret: Arc<str>,
 }
 
 impl RouterConfig {
-    pub fn new(web: WebConfig, google: GoogleConfig, pdf_rocket: PdfRocketConfig) -> Self {
+    pub fn new(
+        web: WebConfig,
+        google: GoogleConfig,
+        pdf_rocket: PdfRocketConfig,
+        site_api_secret: String,
+    ) -> Self {
         Self {
             web,
             google,
             pdf_rocket,
+            site_api_secret: Arc::from(site_api_secret),
         }
+    }
+
+    pub fn site_api_secret(&self) -> Arc<str> {
+        self.site_api_secret.clone()
     }
 
     pub fn google_oauth_client_secret(&self) -> Arc<str> {

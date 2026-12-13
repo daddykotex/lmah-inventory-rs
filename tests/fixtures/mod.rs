@@ -31,6 +31,8 @@ impl SigningProvider for NoopSigner {
     }
 }
 
+pub const TEST_SITE_API_SECRET: &str = "s3cret-token";
+
 pub async fn make_state(pool: SqlitePool) -> AppState {
     let web_config = WebConfig::new(
         "".to_string(),
@@ -49,7 +51,12 @@ pub async fn make_state(pool: SqlitePool) -> AppState {
 
     let pdf_rocket_config = PdfRocketConfig::new("".to_string());
 
-    let config = RouterConfig::new(web_config, google_config, pdf_rocket_config);
+    let config = RouterConfig::new(
+        web_config,
+        google_config,
+        pdf_rocket_config,
+        TEST_SITE_API_SECRET.to_string(),
+    );
 
     #[expect(
         clippy::let_underscore_must_use,
