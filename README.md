@@ -109,7 +109,7 @@ deployed app can pick it up via litestream:
 
 ```bash
 GOOGLE_APPLICATION_CREDENTIALS=key.json \
-  litestream replicate --once data/lmah.db gs://lmah-db-replica/lmah-qa/v2/lmah.db
+  litestream replicate --once data/lmah.db gs://lmah-db-replica/lmah-qa/v2
 ```
 
 Once replicated, keep the replica URL around and update the deployment code in
