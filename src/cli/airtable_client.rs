@@ -26,6 +26,14 @@ struct Page {
     offset: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct TablesResponse {
+    tables: Vec<Value>,
+}
+
+const MAX_RATE_LIMIT_RETRIES: u32 = 3;
+const RATE_LIMIT_BACKOFF: std::time::Duration = std::time::Duration::from_secs(30);
+
 impl AirtableClient {
     pub fn new(base_url: String, pat: String) -> Self {
         let base_url = if base_url.ends_with('/') {
@@ -38,6 +46,79 @@ impl AirtableClient {
             base_url,
             pat,
         }
+    }
+
+    /// GET `url` with bearer auth and decode the JSON body. Retries on
+    /// HTTP 429 (Airtable rate limit: 5 req/s per base, 30s penalty).
+    async fn get_json<R: DeserializeOwned>(
+        &self,
+        url: &str,
+        query: &[(&str, String)],
+    ) -> Result<R> {
+        let mut attempt = 0;
+        loop {
+            let resp = self
+                .http
+                .get(url)
+                .bearer_auth(&self.pat)
+                .query(query)
+                .send()
+                .await
+                .with_context(|| format!("GET {} failed", url))?;
+
+            let status = resp.status();
+            if status == reqwest::StatusCode::TOO_MANY_REQUESTS && attempt < MAX_RATE_LIMIT_RETRIES
+            {
+                attempt += 1;
+                eprintln!(
+                    "Airtable rate limit hit on {}, waiting {}s (retry {}/{})",
+                    url,
+                    RATE_LIMIT_BACKOFF.as_secs(),
+                    attempt,
+                    MAX_RATE_LIMIT_RETRIES
+                );
+                tokio::time::sleep(RATE_LIMIT_BACKOFF).await;
+                continue;
+            }
+            if !status.is_success() {
+                let body = resp.text().await.unwrap_or_default();
+                anyhow::bail!("GET {} returned {}: {}", url, status, body);
+            }
+
+            return resp
+                .json()
+                .await
+                .with_context(|| format!("Decoding JSON response from {}", url));
+        }
+    }
+
+    /// Split `base_url` (e.g. `https://api.airtable.com/v0/appXXX/`) into the
+    /// API root (`https://api.airtable.com/v0`) and the base id (`appXXX`).
+    fn api_root_and_base_id(&self) -> Result<(&str, &str)> {
+        let trimmed = self.base_url.trim_end_matches('/');
+        trimmed
+            .rsplit_once('/')
+            .filter(|(_, base)| base.starts_with("app"))
+            .with_context(|| {
+                format!(
+                    "Cannot extract base id from Airtable URL {} (expected .../v0/appXXXX/)",
+                    self.base_url
+                )
+            })
+    }
+
+    /// List every table of the base via the Metadata API, returning the raw
+    /// table objects (id, name, primaryFieldId, fields, views, ...).
+    ///
+    /// Requires the PAT to have the `schema.bases:read` scope.
+    pub async fn list_tables(&self) -> Result<Vec<Value>> {
+        let (root, base_id) = self.api_root_and_base_id()?;
+        let url = format!("{}/meta/bases/{}/tables", root, base_id);
+        let resp: TablesResponse = self
+            .get_json(&url, &[])
+            .await
+            .context("Listing Airtable tables (does the PAT have the schema.bases:read scope?)")?;
+        Ok(resp.tables)
     }
 
     fn table_url(&self, table: &str) -> String {
@@ -59,25 +140,10 @@ impl AirtableClient {
                 query.push(("offset", o.clone()));
             }
 
-            let resp = self
-                .http
-                .get(&url)
-                .bearer_auth(&self.pat)
-                .query(&query)
-                .send()
+            let page: Page = self
+                .get_json(&url, &query)
                 .await
-                .with_context(|| format!("GET {} failed", url))?;
-
-            if !resp.status().is_success() {
-                let status = resp.status();
-                let body = resp.text().await.unwrap_or_default();
-                anyhow::bail!("Airtable {} returned {}: {}", table, status, body);
-            }
-
-            let page: Page = resp
-                .json()
-                .await
-                .with_context(|| format!("Decoding Airtable response for table {}", table))?;
+                .with_context(|| format!("Fetching Airtable table {}", table))?;
 
             all.extend(page.records);
 
