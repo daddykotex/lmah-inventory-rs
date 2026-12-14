@@ -20,35 +20,36 @@ Copy the `.env.example` into `.env` and update as necessary.
 
 ## Database
 
-The data is stored into a SQLite database.
+The data is stored into a SQLite database. In production it is continuously
+replicated to Google Cloud Storage with [litestream](https://litestream.io)
+(provided by `devenv`).
 
-We will use [`sqlx-cli`](https://crates.io/crates/sqlx-cli) to handle the database and its migrations. Install it with `cargo`:
+### Migrations
 
-```bash
-cargo install sqlx-cli --no-default-features --features sqlite
-```
-
-Initialize with `sqlx database create"`.
-
-Apply migrations with: `sqlx migrate run`.
-
-### CLI migration
-
-To migrate off Airtable, the `cli` binary in this project fetches directly from Airtable and loads into SQLite.
-
-You want to start from a clean database every time you run the import:
+Schema migrations live in `./migrations` and are **embedded into the `cli`
+binary at build time**: applying them only needs the executable and a path to
+the database. No `sqlx-cli` install required.
 
 ```bash
-rm data/lmah.db && sqlx database create && sqlx migrate run
+# Apply pending migrations (the database file must exist)
+cargo run --bin cli -- migrate --db-url sqlite://data/lmah.db
+
+# Create the database file if it does not exist, then migrate
+cargo run --bin cli -- migrate --db-url sqlite://data/lmah.db --create
+
+# Only list migrations and whether they are applied
+cargo run --bin cli -- migrate --dry-run
 ```
 
-> Note: by default, `sqlx database create` uses `DATABASE_URL`
+- `--db-url` defaults to `DATABASE_URL`. Both `sqlite://path/to.db` and a plain
+  `path/to.db` work.
+- On a server, run the built binary directly: `cli migrate --db-url /var/lib/lmah/lmah.db`.
+- Applied migrations are tracked in the `_sqlx_migrations` table, the same one
+  `sqlx-cli` uses, so both tools can be used on the same database.
 
-Then sync the Airtable data into the fresh SQLite db:
-
-```bash
-cargo run --bin cli -- export-airtable --target data/lmah.db
-```
+To add a migration, create a new file in `./migrations` named
+`<YYYYMMDDHHMMSS>_<description>.sql` (or use `sqlx migrate add <description>` if
+you have `sqlx-cli`). Rebuilding the `cli` picks it up.
 
 ## Development
 
@@ -87,30 +88,67 @@ curl -fsS -H "Authorization: Bearer $LMAH_SITE_API_SECRET" \
 
 ## Notes
 
-### Initial migration
+### Initial onboarding (from Airtable)
+
+Builds the production database from Airtable and publishes it as a litestream
+replica that the deployed app restores from.
 
 Do once:
 1. google: Create bucket for SQLite litestream replica
 2. google: Authorize the app URL for lmah-qa.lamarieealhonneur.com (app.lamarieealhonneur.com) is already authorized
 
-Build the database locally from Airtable:
+This is a two-phase process: Airtable is first **exported to JSON files**, and
+the database is then **imported from those files** (Airtable is not contacted
+during the import). The JSON folder is the frozen source of truth for the
+migration: the import can be re-run from it as many times as needed, and it
+stays around as a backup of the Airtable data.
 
-1. Create a clean database and run the initial migration:
+Requires in your `.env`:
+- `LMAH_AIRTABLE_PAT` (scopes `data.records:read` and `schema.bases:read`) and
+  `LMAH_AIRTABLE_URL`: only for the export (step 1).
+- `LMAH_GOOGLE_PUBLIC_BUCKET_NAME`: for the import (step 3), used to rewrite
+  product image URLs to the public GCS bucket.
+
+And `key.json` (a service account with write access to the replica bucket) for
+step 4.
+
+1. **Export Airtable to JSON files** (`backup-airtable`). For every table of the
+   base it writes `<Table>.schema.json` (fields, views) and `<Table>.data.json`
+   (all records), plus `Produits.views.json`: the manual ordering of the site's
+   gallery views, which the record data doesn't carry.
    ```bash
-   rm -f data/lmah.db && sqlx database create && sqlx migrate run
+   BACKUP=data/airtable-backup-$(date +%F)
+   cargo run --bin cli -- backup-airtable --out "$BACKUP"
    ```
-2. Sync the Airtable data into the fresh SQLite db:
+2. **Create a new, empty database**: the import refuses to run on a
+   database that already has data, so start from a fresh file:
    ```bash
-   cargo run --bin cli -- export-airtable --target data/lmah.db
+   rm -f data/lmah.db data/lmah.db-wal data/lmah.db-shm
+   cargo run --bin cli -- migrate --db-url sqlite://data/lmah.db --create
    ```
-
-At this point the local database is up-to-date. Replicate it to GCS so the
-deployed app can pick it up via litestream:
-
-```bash
-GOOGLE_APPLICATION_CREDENTIALS=key.json \
-  litestream replicate --once data/lmah.db gs://lmah-db-replica/lmah-qa/v2
-```
+3. **Import the JSON files into the database** (`import-airtable-backup`). It
+   reads the folder from step 1, maps the Airtable records to the app's tables,
+   and ends with `✓ Import complete`:
+   ```bash
+   cargo run --bin cli -- import-airtable-backup --from "$BACKUP" --target sqlite://data/lmah.db
+   ```
+   If it fails partway, start again from step 2: the database must be empty.
+4. **Replicate it once** to GCS. Use a **new** replica path (e.g. bump `v2` →
+   `v3`) so it never mixes with a previous generation:
+   ```bash
+   GOOGLE_APPLICATION_CREDENTIALS=key.json \
+     litestream replicate -once data/lmah.db gs://lmah-db-replica/lmah-qa/v2
+   ```
+   It should log `one-shot replication complete`.
+5. **Optional: check the replica** by restoring it to a scratch file and
+   comparing a few counts against the local database:
+   ```bash
+   GOOGLE_APPLICATION_CREDENTIALS=key.json \
+     litestream restore -o /tmp/lmah-check.db gs://lmah-db-replica/lmah-qa/v2
+   for t in clients products factures payments; do
+     echo "$t: $(sqlite3 data/lmah.db "select count(*) from $t") / $(sqlite3 /tmp/lmah-check.db "select count(*) from $t")"
+   done
+   ```
 
 Once replicated, keep the replica URL around and update the deployment code in
 the `infra` repo to point at it. That config lives alongside the other
@@ -125,6 +163,33 @@ databases.lmah = {
 
 > The deployment lives in a separate project, so applying the change happens
 > there — just remember the URL has to be bumped to the new replica path.
+
+### Restoring from the replica (disaster recovery)
+
+If the server running the app is lost (or its local database is unusable), the
+latest state can be recovered from the litestream replica. Litestream replicates
+continuously, so at most the last few seconds of writes are lost.
+
+1. Make sure the app (and its litestream) is **stopped**: nothing must be
+   writing to the replica while you restore.
+2. Restore the latest copy. `litestream restore` refuses to overwrite an
+   existing file, so restore to a new path:
+   ```bash
+   GOOGLE_APPLICATION_CREDENTIALS=key.json \
+     litestream restore -integrity-check quick \
+     -o data/lmah-restored.db gs://lmah-db-replica/lmah-qa/v2
+   ```3. Apply any migrations the current binary has that the backup doesn't (a
+   no-op if it's up to date):
+   ```bash
+   cargo run --bin cli -- migrate --db-url sqlite://data/lmah-restored.db
+   ```
+4. Move it into place (`mv data/lmah-restored.db data/lmah.db`, or copy it to
+   the new server) and start the app.
+
+> On a fresh server you usually don't need to do this by hand:
+> `litestream replicate -restore-if-db-not-exists` restores automatically when
+> the database file is missing. The manual steps above are for working on a
+> copy locally, or for checking a restore before putting it in place.
 
 ### Deployment
 

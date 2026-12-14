@@ -1,8 +1,9 @@
 use anyhow::{Context, Result};
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
-use crate::cli::airtable_client::AirtableClient;
 use crate::cli::migration::{
     AirtableExport, AirtableRecords, ClientFields, ConfigFields, EventFields, FactureFields,
     FactureItemFields, PaymentFields, ProductFields, ProductTypeFields, ProductViewOrderingFields,
@@ -43,65 +44,65 @@ const PRODUCT_TYPES: &[&str] = &[
     "Soya et Koala",
 ];
 
-const PRODUCT_VIEWS: &[(&str, &str)] = &[
+/// (target table, Airtable view of `Produits`) for the site gallery pages.
+pub const PRODUCT_VIEWS: &[(&str, &str)] = &[
     ("robes_de_mariees", "Page de robes de mariée"),
     ("robes_de_bal", "Page de robes de bal"),
     ("robes_de_meres", "Page de robes de mères de mariée"),
 ];
 
-pub struct ExportAirtableOptions {
+pub struct ImportAirtableBackupOptions {
     pub target: String,
-    pub airtable_pat: String,
-    pub airtable_url: String,
+    /// Directory written by `backup-airtable` (`<Table>.data.json` files).
+    pub backup_dir: PathBuf,
     pub public_bucket: Option<String>,
 }
 
-pub async fn run(opts: ExportAirtableOptions) -> Result<()> {
+pub async fn run(opts: ImportAirtableBackupOptions) -> Result<()> {
     let bucket = opts
         .public_bucket
         .unwrap_or_else(|| DEFAULT_PUBLIC_BUCKET.to_string());
+    let dir = opts.backup_dir.as_path();
 
-    println!("LMAH Inventory - Airtable Exporter");
-    println!("===================================");
+    println!("LMAH Inventory - Airtable Backup Importer");
+    println!("=========================================");
     println!("Target: {}", opts.target);
-    println!("Airtable: {}", opts.airtable_url);
+    println!("Backup: {}", dir.display());
     println!("Public bucket (for image URL rewrite): {}", bucket);
     println!();
-
-    let client = AirtableClient::new(opts.airtable_url, opts.airtable_pat);
 
     println!("Connecting to database...");
     let pool = connect_to_url(&opts.target).await?;
     check_counts(&pool).await?;
     println!("✓ Database connection established and empty\n");
 
-    // ===== FETCH ALL TABLES FROM AIRTABLE =====
-    println!("Fetching tables from Airtable...");
-    let config: AirtableRecords<ConfigFields> = client.fetch_all("Site").await?;
+    // ===== READ ALL TABLES FROM THE BACKUP =====
+    println!("Reading tables from backup...");
+    let config: AirtableRecords<ConfigFields> = read_table(dir, "Site")?;
     println!("  Site               (config): {}", config.records.len());
 
-    let clients: AirtableRecords<ClientFields> = client.fetch_all("Clients").await?;
+    let clients: AirtableRecords<ClientFields> = read_table(dir, "Clients")?;
     println!("  Clients                    : {}", clients.records.len());
 
-    let events: AirtableRecords<EventFields> = client.fetch_all("Événements").await?;
+    let events: AirtableRecords<EventFields> = read_table(dir, "Événements")?;
     println!("  Événements          (events): {}", events.records.len());
 
-    let products_raw = client.fetch_all_raw("Produits").await?;
+    let products_raw = read_table_raw(dir, "Produits")?;
     println!("  Produits          (products): {}", products_raw.len());
 
-    let factures_raw = client.fetch_all_raw("Factures").await?;
+    let factures_raw = read_table_raw(dir, "Factures")?;
     println!("  Factures                   : {}", factures_raw.len());
 
-    let items_raw = client.fetch_all_raw("Items de factures").await?;
+    let items_raw = read_table_raw(dir, "Items_de_factures")?;
     println!("  Items de factures          : {}", items_raw.len());
 
-    let payments: AirtableRecords<PaymentFields> = client.fetch_all("Paiements").await?;
+    let payments: AirtableRecords<PaymentFields> = read_table(dir, "Paiements")?;
     println!("  Paiements         (payments): {}", payments.records.len());
 
-    let refunds: AirtableRecords<RefundFields> = client.fetch_all("Remboursements").await?;
+    let refunds: AirtableRecords<RefundFields> = read_table(dir, "Remboursements")?;
     println!("  Remboursements     (refunds): {}", refunds.records.len());
 
-    let statuts: AirtableRecords<StatutFields> = client.fetch_all("Statuts").await?;
+    let statuts: AirtableRecords<StatutFields> = read_table(dir, "Statuts")?;
     println!("  Statuts                    : {}", statuts.records.len());
 
     // ===== PRODUCTS: rewrite attachment URLs to GCS =====
@@ -145,10 +146,17 @@ pub async fn run(opts: ExportAirtableOptions) -> Result<()> {
     let product_types = build_hardcoded_product_types();
 
     // ===== PRODUCT VIEW ORDERINGS =====
-    println!("\nFetching product view orderings...");
+    println!("\nReading product view orderings...");
+    let product_views = read_views(dir, "Produits")?;
     let mut view_records: Vec<Value> = Vec::with_capacity(PRODUCT_VIEWS.len());
     for (slug, view_name) in PRODUCT_VIEWS {
-        let ids = client.fetch_view_ids("Produits", view_name).await?;
+        let ids = product_views.get(*view_name).with_context(|| {
+            format!(
+                "View '{}' not found in {}",
+                view_name,
+                views_path(dir, "Produits").display()
+            )
+        })?;
         println!("  {}: {} products", view_name, ids.len());
         view_records.push(json!({
             "id": slug,
@@ -210,8 +218,38 @@ pub async fn run(opts: ExportAirtableOptions) -> Result<()> {
     println!("Step: Inserting product view orderings...");
     load_and_insert_product_view_orderings(&pool, export.product_view_orderings).await?;
 
-    println!("\n✓ Export complete");
+    println!("\n✓ Import complete");
     Ok(())
+}
+
+/// Read `<dir>/<stem>.data.json` (a JSON array of Airtable records, as written
+/// by `backup-airtable`).
+fn read_table_raw(dir: &Path, stem: &str) -> Result<Vec<Value>> {
+    let path = dir.join(format!("{}.data.json", stem));
+    let bytes = std::fs::read(&path).with_context(|| format!("Reading {}", path.display()))?;
+    serde_json::from_slice(&bytes).with_context(|| format!("Parsing {}", path.display()))
+}
+
+fn read_table<T: DeserializeOwned>(dir: &Path, stem: &str) -> Result<AirtableRecords<T>> {
+    let records = read_table_raw(dir, stem)?;
+    serde_json::from_value(json!({ "records": records }))
+        .with_context(|| format!("Decoding records of {}.data.json", stem))
+}
+
+fn views_path(dir: &Path, stem: &str) -> PathBuf {
+    dir.join(format!("{}.views.json", stem))
+}
+
+/// Read `<dir>/<stem>.views.json`: view name -> record ids in view order.
+fn read_views(dir: &Path, stem: &str) -> Result<HashMap<String, Vec<String>>> {
+    let path = views_path(dir, stem);
+    let bytes = std::fs::read(&path).with_context(|| {
+        format!(
+            "Reading {} (re-run backup-airtable to produce view orderings)",
+            path.display()
+        )
+    })?;
+    serde_json::from_slice(&bytes).with_context(|| format!("Parsing {}", path.display()))
 }
 
 fn rewrite_product_attachments(record: &mut Value, bucket: &str) {

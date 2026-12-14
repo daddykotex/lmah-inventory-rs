@@ -4,6 +4,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::cli::airtable_client::AirtableClient;
+use crate::cli::import_airtable_backup::PRODUCT_VIEWS;
+
+const PRODUCTS_TABLE: &str = "Produits";
 
 pub struct BackupAirtableOptions {
     pub airtable_pat: String,
@@ -18,6 +21,11 @@ pub struct BackupAirtableOptions {
 ///   (id, name, primary field, fields with types/options, views).
 /// - `<table>.data.json`: every record of the table, as returned by the
 ///   records API (`id`, `createdTime`, `fields`).
+///
+/// Additionally, `Produits.views.json` holds the record ids of the site's
+/// gallery views ([`PRODUCT_VIEWS`]) in view order
+/// (`{ "<view name>": ["rec...", ...] }`). Record data does not carry these
+/// manual orderings, so they are saved separately.
 pub async fn run(opts: BackupAirtableOptions) -> Result<()> {
     println!("LMAH Inventory - Airtable Backup");
     println!("================================");
@@ -57,6 +65,20 @@ pub async fn run(opts: BackupAirtableOptions) -> Result<()> {
         let data_path = opts.out_dir.join(format!("{}.data.json", file_stem));
         write_json(&schema_path, table).await?;
         write_json(&data_path, &records).await?;
+
+        if name == PRODUCTS_TABLE {
+            let primary_field = table.get("primaryFieldId").and_then(Value::as_str);
+            let mut views: serde_json::Map<String, Value> = serde_json::Map::new();
+            for (_, view_name) in PRODUCT_VIEWS {
+                let ids = client
+                    .fetch_view_ids_only(id, view_name, primary_field)
+                    .await
+                    .with_context(|| format!("Fetching view {} of table {}", view_name, name))?;
+                views.insert(view_name.to_string(), Value::from(ids));
+            }
+            let views_path = opts.out_dir.join(format!("{}.views.json", file_stem));
+            write_json(&views_path, &views).await?;
+        }
 
         println!("{} records", records.len());
     }

@@ -126,6 +126,17 @@ impl AirtableClient {
     }
 
     async fn fetch_pages(&self, table: &str, view: Option<&str>) -> Result<Vec<Value>> {
+        self.fetch_pages_with(table, view, None).await
+    }
+
+    /// Like [`Self::fetch_pages`], optionally restricting the returned fields
+    /// to a single field id (keeps payloads small when only ids are needed).
+    async fn fetch_pages_with(
+        &self,
+        table: &str,
+        view: Option<&str>,
+        only_field: Option<&str>,
+    ) -> Result<Vec<Value>> {
         let url = self.table_url(table);
         let mut all: Vec<Value> = Vec::new();
         let mut offset: Option<String> = None;
@@ -135,6 +146,10 @@ impl AirtableClient {
             query.push(("pageSize", "100".to_string()));
             if let Some(v) = view {
                 query.push(("view", v.to_string()));
+            }
+            if let Some(f) = only_field {
+                query.push(("fields[]", f.to_string()));
+                query.push(("returnFieldsByFieldId", "true".to_string()));
             }
             if let Some(o) = &offset {
                 query.push(("offset", o.clone()));
@@ -178,7 +193,18 @@ impl AirtableClient {
 
     /// Fetch record ids from a specific view, preserving the view's sort order.
     pub async fn fetch_view_ids(&self, table: &str, view: &str) -> Result<Vec<String>> {
-        let records = self.fetch_pages(table, Some(view)).await?;
+        self.fetch_view_ids_only(table, view, None).await
+    }
+
+    /// Like [`Self::fetch_view_ids`], but asks Airtable to return only
+    /// `only_field` (a field id, e.g. the primary field) for each record.
+    pub async fn fetch_view_ids_only(
+        &self,
+        table: &str,
+        view: &str,
+        only_field: Option<&str>,
+    ) -> Result<Vec<String>> {
+        let records = self.fetch_pages_with(table, Some(view), only_field).await?;
         let mut ids = Vec::with_capacity(records.len());
         for r in records {
             let id = r
