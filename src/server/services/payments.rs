@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use sqlx::SqlitePool;
 
 use crate::server::utils::money::parse_money;
+use crate::server::utils::validation::{invalid, invalid_because};
 use crate::server::{
     database::{insert::Insertable, select::Selectable},
     models::{
@@ -61,11 +62,11 @@ async fn validate_payment_amount(
     let balance = tax_total - total_payments + total_refunds;
 
     if amount > balance {
-        anyhow::bail!(
-            "Payment amount ({}) exceeds facture balance ({})",
-            amount,
-            balance
+        eprintln!(
+            "Payment amount ({}) exceeds facture balance ({}) for facture {}",
+            amount, balance, facture_id
         );
+        return Err(invalid("Le montant du paiement est trop élevé."));
     }
 
     Ok(())
@@ -75,7 +76,8 @@ async fn validate_payment_amount(
 pub async fn insert_payment(pool: &SqlitePool, facture_id: i64, form: PaymentForm) -> Result<i64> {
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
-    let amount = parse_money(&form.amount).map_err(anyhow::Error::msg)?;
+    let amount =
+        parse_money(&form.amount).map_err(|e| invalid_because("Le montant est invalide.", e))?;
 
     // Validate amount
     validate_payment_amount(&mut tx, facture_id, amount, None).await?;
@@ -114,7 +116,8 @@ pub async fn update_payment(pool: &SqlitePool, payment_id: i64, form: PaymentFor
         payment_id
     )))?;
 
-    let amount = parse_money(&form.amount).map_err(anyhow::Error::msg)?;
+    let amount =
+        parse_money(&form.amount).map_err(|e| invalid_because("Le montant est invalide.", e))?;
 
     // Validate amount (excluding this payment from balance calculation)
     validate_payment_amount(&mut tx, payment.facture_id, amount, Some(payment_id)).await?;

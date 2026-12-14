@@ -25,7 +25,12 @@ use crate::server::{
         refunds::RefundForm,
         statuts::StatusForm,
     },
-    routes::{RouterConfig, bootstrap::AppState, errors::AppError, redirect::RedirectOr},
+    routes::{
+        RouterConfig,
+        bootstrap::AppState,
+        errors::{AppError, RedirectOnValidation},
+        redirect::RedirectOr,
+    },
     services::{
         clients,
         config::load_event_types,
@@ -305,7 +310,8 @@ async fn update_facture_handler(
         form.date,
         form.paper_ref,
     )
-    .await?;
+    .await
+    .redirect_on_validation(format!("/factures/{}/items", facture_id))?;
     let url = format!("/factures/{}/items?success=true", facture_id);
     Ok(Redirect::to(&url))
 }
@@ -328,7 +334,9 @@ async fn create_facture_item_handler(
     Path(facture_id): Path<i64>,
     Form(form): Form<FactureItemForm>,
 ) -> Result<Redirect, AppError> {
-    insert_facture_item(&pool, facture_id, form).await?;
+    insert_facture_item(&pool, facture_id, form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/items", facture_id))?;
     let url = format!("/factures/{}/items?success=true", facture_id);
     Ok(Redirect::to(&url))
 }
@@ -338,7 +346,9 @@ async fn update_facture_item_handler(
     Path((facture_id, item_id)): Path<(i64, i64)>,
     Form(form): Form<FactureItemForm>,
 ) -> Result<Redirect, AppError> {
-    update_facture_item(&pool, item_id, form).await?;
+    update_facture_item(&pool, item_id, form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/items/{}", facture_id, item_id))?;
     let url = format!("/factures/{}/items?success=true", facture_id);
     Ok(Redirect::to(&url))
 }
@@ -367,7 +377,9 @@ async fn create_payment_handler(
     Path(facture_id): Path<i64>,
     Form(form): Form<PaymentForm>,
 ) -> Result<Redirect, AppError> {
-    insert_payment(&pool, facture_id, form).await?;
+    insert_payment(&pool, facture_id, form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/transactions", facture_id))?;
     let url = format!("/factures/{}/transactions?success=true", facture_id);
     Ok(Redirect::to(&url))
 }
@@ -377,7 +389,9 @@ async fn update_payment_handler(
     Path((facture_id, payment_id)): Path<(i64, i64)>,
     Form(form): Form<PaymentForm>,
 ) -> Result<Redirect, AppError> {
-    update_payment(&pool, payment_id, form).await?;
+    update_payment(&pool, payment_id, form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/transactions", facture_id))?;
     let url = format!("/factures/{}/transactions?success=true", facture_id);
     Ok(Redirect::to(&url))
 }
@@ -396,7 +410,9 @@ async fn create_refund_handler(
     Path(facture_id): Path<i64>,
     Form(form): Form<RefundForm>,
 ) -> Result<Redirect, AppError> {
-    insert_refund(&pool, facture_id, form).await?;
+    insert_refund(&pool, facture_id, form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/transactions", facture_id))?;
     let url = format!("/factures/{}/transactions?success=true", facture_id);
     Ok(Redirect::to(&url))
 }
@@ -406,7 +422,9 @@ async fn update_refund_handler(
     Path((facture_id, refund_id)): Path<(i64, i64)>,
     Form(form): Form<RefundForm>,
 ) -> Result<Redirect, AppError> {
-    update_refund(&pool, refund_id, form).await?;
+    update_refund(&pool, refund_id, form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/transactions", facture_id))?;
     let url = format!("/factures/{}/transactions?success=true", facture_id);
     Ok(Redirect::to(&url))
 }

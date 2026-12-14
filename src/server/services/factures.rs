@@ -32,6 +32,7 @@ use anyhow::{Context, Result};
 use sqlx::SqlitePool;
 
 use crate::server::utils::money::parse_money;
+use crate::server::utils::validation::{invalid, invalid_because, is_valid_date};
 
 type ProductsOrRedirect = std::result::Result<Vec<ProductInfo>, ProductView>;
 
@@ -987,6 +988,10 @@ pub async fn update_facture_details(
     date: String,
     paper_ref: Option<String>,
 ) -> Result<u64> {
+    if !is_valid_date(&date) {
+        return Err(invalid("Aucune date fournie ou la date est invalide"));
+    }
+
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
     // Verify facture exists
@@ -1039,39 +1044,39 @@ pub async fn insert_facture_item(
         .as_deref()
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
 
     let price = form
         .price
         .as_deref()
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let insurance = form
         .insurance
         .as_deref()
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let other_costs = form
         .other_costs
         .as_deref()
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let rebate_dollar = form
         .rebate_dollar
         .as_deref()
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let rebate_percent: Option<i64> = form
         .rebate_percent
         .as_deref()
         .filter(|r| !r.is_empty())
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let extra_large_size = form
         .extra_large_size
         .filter(|_| form.extra_large_size_checked.unwrap_or(false));
@@ -1082,21 +1087,21 @@ pub async fn insert_facture_item(
         .filter(|r| !r.is_empty())
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let waist: Option<i64> = form
         .waist
         .as_deref()
         .filter(|r| !r.is_empty())
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let hips: Option<i64> = form
         .hips
         .as_deref()
         .filter(|r| !r.is_empty())
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
 
     let to_insert = FactureItemInsert {
         facture_id,
@@ -1171,38 +1176,38 @@ pub async fn update_facture_item(
         .as_deref()
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let price = form
         .price
         .as_deref()
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let insurance = form
         .insurance
         .as_deref()
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let other_costs = form
         .other_costs
         .as_deref()
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let rebate_dollar = form
         .rebate_dollar
         .as_deref()
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let rebate_percent: Option<i64> = form
         .rebate_percent
         .as_deref()
         .filter(|r| !r.is_empty())
         .map(|r| r.parse::<i64>())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let extra_large_size = form
         .extra_large_size
         .filter(|_| form.extra_large_size_checked.unwrap_or(false));
@@ -1213,7 +1218,7 @@ pub async fn update_facture_item(
         .filter(|r| !r.is_empty())
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
 
     let waist: Option<i64> = form
         .waist
@@ -1221,7 +1226,7 @@ pub async fn update_facture_item(
         .filter(|r| !r.is_empty())
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
 
     let hips: Option<i64> = form
         .hips
@@ -1229,7 +1234,7 @@ pub async fn update_facture_item(
         .filter(|r| !r.is_empty())
         .map(|r| r.parse())
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
 
     // If floor_item changes to true, sanitize detail fields
     let (size, chest, waist, hips, color) = if floor_item {

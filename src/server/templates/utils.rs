@@ -298,10 +298,11 @@ pub fn navbar(current_menu: MenuConstants) -> Markup {
                         strong {
                             "Oops"
                         }
+                        " "
                         span id="error-msg" {}
                         button."close" aria-label="Close" data-dismiss="alert" type="button" {
                             span aria-hidden="true" {
-                                "&times;"
+                                (PreEscaped("&times;"))
                             }
                         }
                     }
