@@ -43,7 +43,8 @@ cargo run --bin cli -- migrate --dry-run
 
 - `--db-url` defaults to `DATABASE_URL`. Both `sqlite://path/to.db` and a plain
   `path/to.db` work.
-- On a server, run the built binary directly: `cli migrate --db-url /var/lib/lmah/lmah.db`.
+- On a server, run the binary directly: the release tarball ships it next to
+  the server as `dist/cli`, e.g. `./cli migrate --db-url /var/lib/lmah/lmah.db`.
 - Applied migrations are tracked in the `_sqlx_migrations` table, the same one
   `sqlx-cli` uses, so both tools can be used on the same database.
 

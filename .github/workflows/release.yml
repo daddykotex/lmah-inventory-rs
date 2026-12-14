@@ -42,7 +42,6 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            artifact_name: server
             asset_name: lmah-inventory-rs-linux-x86_64
 
     runs-on: ${{ matrix.os }}
@@ -70,7 +69,8 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/v')
       run: |
         mkdir -p dist
-        cp target/release/${{ matrix.artifact_name }} dist/server
+        cp target/release/server dist/server
+        cp target/release/cli dist/cli
         cp -r static dist/static
 
     - name: Create tar.gz
