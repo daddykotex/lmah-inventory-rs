@@ -81,6 +81,22 @@ async fn test_list_factures_with_data() {
         .await
         .unwrap();
 
+    // Insert a cancelled facture with its own item and statut: it must not appear in the listing
+    let cancelled_facture_id = FactureFixture::cancelled_product_facture(client_id)
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a facture id after insert");
+    let cancelled_item_id = FactureItemFixture::product_item(cancelled_facture_id, product_id)
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a facture item id after insert");
+    StatutFixture::recording_out_date(cancelled_facture_id, cancelled_item_id)
+        .insert_one(&mut tx)
+        .await
+        .unwrap();
+
     tx.commit().await.expect("Unable to commit the transaction");
 
     let app = facture_router().with_state(make_state(pool).await);
@@ -96,5 +112,6 @@ async fn test_list_factures_with_data() {
     assert_eq!(status, StatusCode::OK);
 
     assert!(body.contains("INV-001")); // Check for paper_ref from fixture
+    assert!(!body.contains("INV-CANCELLED")); // Cancelled factures are filtered out
     assert_snapshot!("list_factures_with_data", body);
 }

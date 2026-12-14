@@ -22,6 +22,22 @@ impl FactureFixture {
             updated_at: "2026-03-15 10:00:00".to_string(),
         }
     }
+
+    /// A cancelled facture, which should be hidden from the facture listing
+    pub fn cancelled_product_facture(client_id: i64) -> FactureRow {
+        FactureRow {
+            id: 0, // Will be assigned by DB
+            client_id,
+            facture_type: Some("Product".to_string()),
+            date: Some("2026-03-16".to_string()),
+            event_id: None,
+            fixed_total: None,
+            cancelled: true,
+            paper_ref: Some("INV-CANCELLED".to_string()),
+            created_at: "2026-03-16 10:00:00".to_string(),
+            updated_at: "2026-03-16 10:00:00".to_string(),
+        }
+    }
 }
 
 #[derive(Clone)]

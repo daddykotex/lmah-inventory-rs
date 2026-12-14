@@ -460,6 +460,8 @@ pub async fn select_all(pool: &SqlitePool) -> Result<Vec<FactureDashboardData>> 
 
     tx.commit().await.context("Failed to commit transaction")?;
 
+    let facture_rows = facture_rows.into_iter().filter(|f| !f.cancelled).collect();
+
     build_facture_dashboard_data(facture_rows, client_rows, facture_item_flows, statut_rows)
 }
 
