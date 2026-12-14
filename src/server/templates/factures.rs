@@ -363,13 +363,16 @@ fn payment_form_script() -> Markup {
                 }
             }
 
+            // balance is in cents, newValue is the typed amount in dollars.
+            // Only the new payment form is guarded: when editing an existing payment,
+            // the balance already accounts for that payment's amount.
             function toggleSave(balance, newValue) {
-                try {
-                    var floatValue = parseFloat(newValue, 10);
-                    $('#payment-form form button[type="submit"]').attr("disabled", balance < floatValue);
-                } catch (err) {
-
+                if (id !== "new") {
+                    return;
                 }
+                var cents = Math.round(parseFloat(newValue) * 100);
+                var exceeds = !isNaN(cents) && cents > balance;
+                $('#payment-form button[type="submit"]').prop("disabled", exceeds);
             }
 
             function processNewAmount(balance, value) {
@@ -378,12 +381,19 @@ fn payment_form_script() -> Markup {
                 toggleSave(balance, value);
             }
 
-            $(`#${id}-payment-amount`).change(function () {
+            var amountInput = $(`#${id}-payment-amount`);
+            amountInput.change(function () {
                 processNewAmount($(this).data("balance"), $(this).val());
             });
-            $(`#${id}-payment-amount`).on('keyup', function () {
+            amountInput.on('keyup', function () {
                 processNewAmount($(this).data("balance"), $(this).val());
             });
+
+            // Initial state, for a pre-filled amount
+            if (amountInput.length > 0) {
+                computeFutureBalance(amountInput.data("balance"), amountInput.val() || "");
+                toggleSave(amountInput.data("balance"), amountInput.val() || "");
+            }
         };
     "#,
     );
@@ -407,7 +417,6 @@ fn table_transaction_scripts() -> Markup {
                     $("button#add-payment").unbind('click').click(function() {
                         $("#payment-form").removeClass("d-none");
                         $("#refund-form").addClass("d-none");
-                        computeFutureBalance($(`#$new-payment-amount`).data("balance"), $(`#${id}-payment-amount`).val());
                     });
 
                     $("button#add-refund").unbind('click').click(function() {
