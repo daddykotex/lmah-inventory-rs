@@ -5,12 +5,12 @@ use crate::server::{
     templates::utils::*,
 };
 
-fn signin(url: &str) -> Markup {
-    let url = format!("/signin?redirect_url={}", url);
+/// `action_url`: the URL the sign-in form posts to, carrying the (encoded) return URL.
+fn signin(action_url: &str) -> Markup {
     html! {
         body."text-center" {
             (old_version_banner("fixed-top"))
-            form method="POST" action=(url) {
+            form method="POST" action=(action_url) {
                 div."form-signin" {
                     button."btn btn-lg btn-primary btn-block" type="submit" {
                         "Se connecter"
@@ -62,14 +62,14 @@ fn head_signin() -> Markup {
     }
 }
 
-pub fn page_signin(url: &str) -> Markup {
+pub fn page_signin(action_url: &str) -> Markup {
     html! {
         (DOCTYPE)
         html lang="fr" {
             (head_signin())
 
             body {
-                (signin(url))
+                (signin(action_url))
             }
         }
     }

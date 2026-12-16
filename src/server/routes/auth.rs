@@ -28,6 +28,32 @@ use crate::server::{
 #[derive(Clone)]
 pub struct UserData;
 
+/// Query parameter carrying the page to go back to once signed in.
+const RETURN_URL_PARAM: &str = "return_url";
+
+/// Builds `/signin?return_url=<url-encoded return_url>`.
+pub fn signin_url(return_url: &str) -> String {
+    let query = form_urlencoded::Serializer::new(String::new())
+        .append_pair(RETURN_URL_PARAM, return_url)
+        .finish();
+    format!("/signin?{}", query)
+}
+
+/// Only accepts a local path (`/factures?x=1`), to avoid redirecting to another site
+/// after signing in (open redirect). Anything else falls back to `/`.
+fn safe_return_url(url: Option<&str>) -> &str {
+    let is_safe = |url: &str| match url.strip_prefix('/') {
+        // `//evil.com` and `/\evil.com` are treated by browsers as another host
+        Some(rest) => {
+            !rest.starts_with(['/', '\\'])
+                // browsers strip tabs/newlines, which could turn `/\t/evil.com` into `//evil.com`
+                && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+        }
+        None => false,
+    };
+    url.filter(|u| is_safe(u)).unwrap_or("/")
+}
+
 fn make_auth_cookie<'a>(
     name: String,
     value: String,
@@ -45,11 +71,8 @@ fn make_auth_cookie<'a>(
 }
 
 async fn sign_in(Query(params): Query<HashMap<String, String>>) -> Result<Markup, AppError> {
-    let url = params
-        .get("redirect_url")
-        .map(|a| a.as_str())
-        .unwrap_or("/");
-    Ok(page_signin(url))
+    let return_url = safe_return_url(params.get(RETURN_URL_PARAM).map(String::as_str));
+    Ok(page_signin(&signin_url(return_url)))
 }
 async fn do_sign_in(
     Extension(user_data): Extension<Option<UserData>>,
@@ -68,9 +91,7 @@ async fn do_sign_in(
         &config.google_oauth_client_secret(),
     )?;
 
-    let return_url = params
-        .remove("return_url")
-        .unwrap_or_else(|| "/".to_string());
+    let return_url = safe_return_url(params.remove(RETURN_URL_PARAM).as_deref()).to_string();
 
     let (pkce_code_challenge, pkce_code_verifier) = PkceCodeChallenge::new_random_sha256();
 
@@ -222,10 +243,8 @@ async fn complete_sign_in(
                 make_auth_cookie("user".to_string(), email.to_string(), Some(expires_in));
             cookie_jar = cookie_jar.add(add_user_cookie);
 
-            let redirect_to = redirect_url
-                .as_ref()
-                .map(|r| r.value_trimmed())
-                .unwrap_or("/");
+            // Checked again: the cookie is encrypted, but this keeps the guarantee local.
+            let redirect_to = safe_return_url(redirect_url.as_ref().map(|r| r.value_trimmed()));
 
             Ok(Redirect::to(redirect_to).into_response().into_response())
         }
@@ -303,4 +322,35 @@ fn get_client(external_url: &str, key: &str, secret: &str) -> Result<CustomClien
                 .context("OAuth: invalid revocation endpoint URL")?,
         );
     Ok(client)
+}
+
+#[test]
+fn test_safe_return_url() {
+    assert_eq!(safe_return_url(None), "/");
+    assert_eq!(safe_return_url(Some("/")), "/");
+    assert_eq!(
+        safe_return_url(Some("/factures/1/transactions")),
+        "/factures/1/transactions"
+    );
+    assert_eq!(
+        safe_return_url(Some("/factures?a=1&b=2")),
+        "/factures?a=1&b=2"
+    );
+    // Not local: rejected
+    assert_eq!(safe_return_url(Some("")), "/");
+    assert_eq!(safe_return_url(Some("factures")), "/");
+    assert_eq!(safe_return_url(Some("https://evil.example")), "/");
+    assert_eq!(safe_return_url(Some("//evil.example")), "/");
+    assert_eq!(safe_return_url(Some("/\\evil.example")), "/");
+    assert_eq!(safe_return_url(Some("/\t/evil.example")), "/");
+    assert_eq!(safe_return_url(Some("/ /evil.example")), "/");
+}
+
+#[test]
+fn test_signin_url() {
+    assert_eq!(signin_url("/"), "/signin?return_url=%2F");
+    assert_eq!(
+        signin_url("/factures?a=1&b=2"),
+        "/signin?return_url=%2Ffactures%3Fa%3D1%26b%3D2"
+    );
 }

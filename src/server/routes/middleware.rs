@@ -6,7 +6,10 @@ use axum::{
 };
 use axum_extra::extract::PrivateCookieJar;
 
-use crate::server::routes::{auth::UserData, errors::AppError};
+use crate::server::routes::{
+    auth::{UserData, signin_url},
+    errors::AppError,
+};
 
 pub async fn check_auth(request: Request<Body>, next: Next) -> Result<impl IntoResponse, AppError> {
     if request
@@ -19,8 +22,13 @@ pub async fn check_auth(request: Request<Body>, next: Next) -> Result<impl IntoR
     {
         Ok(next.run(request).await)
     } else {
-        let login_url = "/signin?return_url=".to_owned() + &*request.uri().to_string();
-        Ok(Redirect::to(login_url.as_str()).into_response())
+        // Path and query only: the page to come back to once signed in
+        let return_url = request
+            .uri()
+            .path_and_query()
+            .map(|pq| pq.as_str())
+            .unwrap_or("/");
+        Ok(Redirect::to(&signin_url(return_url)).into_response())
     }
 }
 
