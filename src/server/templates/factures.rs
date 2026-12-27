@@ -1865,7 +1865,7 @@ fn select_item(facture_id: i64, products: Vec<ProductInfo>) -> Markup {
                             }
                             div."ml-2 form-check" {
                                 label."form-check-label" {
-                                    input."product-type-checkbox form-check-input" checked="true" type="checkbox" value="non-available";
+                                    input."product-availability-checkbox form-check-input" checked="true" type="checkbox" value="non-available";
                                     "Affiché les articles non disponible en boutique"
                                 }
                             }
@@ -1887,7 +1887,7 @@ fn select_item(facture_id: i64, products: Vec<ProductInfo>) -> Markup {
                                     @let types: Vec<&str> = p.types.iter().map(|pt|pt.name.as_str()).collect();
                                     @let types = types.join(", ");
 
-                                    div."one-product-card col-6 col-sm-3 col-md-2" data-product-availability="true" data-product-types=(normalized_types) {
+                                    div."one-product-card col-6 col-sm-3 col-md-2" data-product-availability=(p.product.visible_on_site) data-product-types=(normalized_types) {
                                         div."card item mb-2" style="width: 15rem;" {
                                             div."card-body" {
                                                 h5."card-title" {
