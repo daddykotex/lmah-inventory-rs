@@ -9,6 +9,7 @@ pub async fn insert_client(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     form: ClientForm,
 ) -> Result<i64> {
+    let form = form.validated()?;
     let to_insert = ClientInsert::from(form);
     let inserted_id = to_insert.insert_one(&mut *tx).await?;
     Ok(inserted_id.expect("An ID should be generated for a new Client"))
@@ -23,6 +24,7 @@ pub async fn select_all(pool: &SqlitePool) -> Result<Vec<ClientRow>> {
 }
 
 pub async fn update_client(pool: &SqlitePool, id: i64, form: ClientForm) -> Result<u64> {
+    let form = form.validated()?;
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
     let maybe_client: Option<ClientRow> = ClientRow::select_one(id, &mut *tx).await?;
 

@@ -2,6 +2,8 @@ use anyhow::Result;
 use serde::Deserialize;
 use sqlx::prelude::FromRow;
 
+use crate::server::utils::validation::{required, required_date};
+
 /// Database row structure for statuts table
 #[derive(Debug, FromRow)]
 pub struct StatutRow {
@@ -269,8 +271,19 @@ pub struct StatutsView {
 // Form structure for POST endpoint
 #[derive(Deserialize, Debug)]
 pub struct StatusForm {
-    #[serde(rename = "statut-type")]
+    #[serde(rename = "type")]
     pub statut_type: String,
     pub date: String,
     pub seamstress: Option<String>,
+}
+
+impl StatusForm {
+    /// Enforces the fields marked `required` in the status form.
+    pub fn validated(self) -> anyhow::Result<Self> {
+        Ok(Self {
+            statut_type: required(&self.statut_type, "La transition est requise.")?,
+            date: required_date(&self.date, "Aucune date fournie ou la date est invalide")?,
+            ..self
+        })
+    }
 }

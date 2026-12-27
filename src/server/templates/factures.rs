@@ -1452,14 +1452,16 @@ fn facture_item_form(
 
                 div."form-row form-group" {
                     div."col-12" {
-                        (price_input("other-costs", "Autres frais", &value.insurance, false))
+                        (price_input("other-costs", "Autres frais", &value.other_costs, false))
                     }
                 }
 
                 div."form-row form-group" {
                     div."col-12" {
-                        (set_client_btn(&client_name))
-                        input."form-control" id="beneficiary" type="text" value=[&value.beneficiary] name="beneficiary";
+                        label for="beneficiary" {
+                           "Bénéficiaire " (set_client_btn(&client_name))
+                        }
+                        input."form-control" id="beneficiary" type="text" value=[&value.beneficiary] name="beneficiary" required;
                     }
                 }
 
@@ -1483,7 +1485,7 @@ fn facture_item_form(
                 div."form-row form-group" {
                     div."col-12" {
                         @let default_rebase = Some(0);
-                        (price_input("rebate-dollar", "Rabais ($)", &value.rebate_dollar.or(default_rebase), false))
+                        (price_input("rebate-dollar", "Rabais ($)", &value.rebate_dollar.or(default_rebase), true))
                     }
                 }
 
@@ -1533,6 +1535,7 @@ fn state_modal(
     let type_id = format!("type-{}", facture_item_id);
     let date_id = format!("date-{}", facture_item_id);
     let seamstress_id = format!("seamstress-{}", facture_item_id);
+    let today = OffsetDateTime::now_utc().date().to_string();
     html! {
         div."modal fade" id=(target_id) role="dialog" aria-labelledby=(target_label) aria-hidden="true" tabindex="-1" {
             div."modal-dialog" role="document" {
@@ -1568,7 +1571,7 @@ fn state_modal(
                                     label for=(date_id) {
                                         "Date"
                                     }
-                                    input."form-control date-picker" id=(date_id) type="text" name="date" value="2026-03-23" required autocomplete="false";
+                                    input."form-control date-picker" id=(date_id) type="text" name="date" value=(today) required autocomplete="false";
                                 }
                             }
                             div."form-row form-group d-none seamstress" {

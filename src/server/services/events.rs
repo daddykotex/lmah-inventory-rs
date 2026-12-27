@@ -12,6 +12,7 @@ use anyhow::{Context, Result};
 use sqlx::SqlitePool;
 
 pub async fn insert_event(pool: &SqlitePool, form: EventForm) -> Result<i64> {
+    let form = form.validated()?;
     let to_insert = EventInsert::from(form);
 
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
@@ -70,6 +71,7 @@ pub async fn select_all(pool: &SqlitePool) -> Result<Vec<EventRow>> {
 }
 
 pub async fn update_event(pool: &SqlitePool, id: i64, form: EventForm) -> Result<u64> {
+    let form = form.validated()?;
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
     let maybe_event: Option<EventRow> = EventRow::select_one(id, &mut *tx).await?;
 

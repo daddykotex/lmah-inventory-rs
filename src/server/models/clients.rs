@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
 
+use crate::server::utils::validation::required;
+
 /// Database row structure for clients table
 #[derive(Debug, FromRow, Clone)]
 pub struct ClientRow {
@@ -50,6 +52,18 @@ pub struct ClientForm {
     pub city: Option<String>,
     pub phone1: String,
     pub phone2: Option<String>,
+}
+
+impl ClientForm {
+    /// Enforces the fields marked `required` in the client form.
+    pub fn validated(self) -> anyhow::Result<Self> {
+        Ok(Self {
+            first_name: required(&self.first_name, "Le prénom est requis.")?,
+            last_name: required(&self.last_name, "Le nom est requis.")?,
+            phone1: required(&self.phone1, "Le téléphone est requis.")?,
+            ..self
+        })
+    }
 }
 
 /// Used in the UI to display Client information

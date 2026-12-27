@@ -1,6 +1,8 @@
 use serde::Deserialize;
 use sqlx::prelude::FromRow;
 
+use crate::server::utils::validation::{required, required_date};
+
 /// Database row structure for refunds table
 #[derive(Debug, FromRow)]
 pub struct RefundRow {
@@ -59,4 +61,16 @@ pub struct RefundForm {
     pub refund_type: String,
     #[serde(rename = "cheque-number")]
     pub cheque_number: Option<String>,
+}
+
+impl RefundForm {
+    /// Enforces the fields marked `required` in the transaction form
+    /// (the amount is checked when it is parsed).
+    pub fn validated(self) -> anyhow::Result<Self> {
+        Ok(Self {
+            date: required_date(&self.date, "Aucune date fournie ou la date est invalide")?,
+            refund_type: required(&self.refund_type, "Le type de transaction est requis.")?,
+            ..self
+        })
+    }
 }

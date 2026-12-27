@@ -10,7 +10,10 @@ use sqlx::SqlitePool;
 
 use crate::server::{
     models::clients::{ClientForm, ClientView},
-    routes::{bootstrap::AppState, errors::AppError},
+    routes::{
+        bootstrap::AppState,
+        errors::{AppError, RedirectOnValidation},
+    },
     services::clients::{insert_client, select_all, select_one, update_client},
     templates::clients,
 };
@@ -45,7 +48,9 @@ async fn update_one_client(
     Path(client_id): Path<i64>,
     Form(update): Form<ClientForm>,
 ) -> Result<Redirect, AppError> {
-    update_client(&pool, client_id, update).await?;
+    update_client(&pool, client_id, update)
+        .await
+        .redirect_on_validation(format!("/clients/{}", client_id))?;
     let url = format!("/clients/{}?success=true", client_id);
     Ok(Redirect::to(&url))
 }
@@ -55,7 +60,9 @@ async fn create_one_client(
     Form(create): Form<ClientForm>,
 ) -> Result<Redirect, AppError> {
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
-    let id = insert_client(&mut tx, create).await?;
+    let id = insert_client(&mut tx, create)
+        .await
+        .redirect_on_validation("/clients/new")?;
     tx.commit().await.context("Failed to commit transaction")?;
     let url = format!("/clients/{}?success=true", id);
     Ok(Redirect::to(&url))

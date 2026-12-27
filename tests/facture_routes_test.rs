@@ -228,3 +228,181 @@ async fn test_update_facture_invalid_date_redirects_with_error() {
         location
     );
 }
+
+/// Inserts a client, a product and a facture of `facture_type`, without items.
+/// Returns (facture_id, product_id).
+async fn empty_facture_of_type(pool: &sqlx::SqlitePool, facture_type: &str) -> (i64, i64) {
+    let mut tx = pool.begin().await.unwrap();
+    let client_id = ClientFixture::alice()
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a client id after insert");
+    let product_id = ProductFixture::evening_dress()
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a product id after insert");
+    let mut facture = FactureFixture::simple_product_facture(client_id, product_id);
+    facture.facture_type = Some(facture_type.to_string());
+    let facture_id = facture
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a facture id after insert");
+    tx.commit().await.unwrap();
+    (facture_id, product_id)
+}
+
+#[tokio::test]
+async fn test_create_location_item_with_blank_optional_fields_succeeds() {
+    let pool = create_test_db().await.unwrap();
+    let (facture_id, product_id) = empty_facture_of_type(&pool, "Location").await;
+
+    let app = facture_router().with_state(make_state(pool.clone()).await);
+    let product_id = product_id.to_string();
+    let facture_id_str = facture_id.to_string();
+    let request = post_form_request(
+        &format!("/factures/{}/items", facture_id),
+        &[
+            ("product-id", &product_id),
+            ("facture-id", &facture_id_str),
+            ("quantity", "1"),
+            ("price", "100"),
+            ("insurance", "25,00"),
+            ("other-costs", ""),
+            ("beneficiary", "Alice"),
+            ("notes", ""),
+        ],
+    );
+    let response = app.oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let location = get_redirect_location(&response).unwrap();
+    assert!(
+        !location.contains("errorMsg"),
+        "unexpected error: {location}"
+    );
+
+    let (price, insurance, other_costs, beneficiary): (i64, i64, Option<i64>, String) =
+        sqlx::query_as(
+            "SELECT price, insurance, other_costs, beneficiary FROM facture_items WHERE facture_id = ?",
+        )
+        .bind(facture_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        (price, insurance, other_costs, beneficiary.as_str()),
+        (10000, 2500, None, "Alice")
+    );
+}
+
+#[tokio::test]
+async fn test_create_location_item_without_beneficiary_redirects_with_error() {
+    let pool = create_test_db().await.unwrap();
+    let (facture_id, product_id) = empty_facture_of_type(&pool, "Location").await;
+
+    let app = facture_router().with_state(make_state(pool.clone()).await);
+    let product_id = product_id.to_string();
+    let request = post_form_request(
+        &format!("/factures/{}/items", facture_id),
+        &[
+            ("product-id", &product_id),
+            ("quantity", "1"),
+            ("price", "100"),
+            ("insurance", "25.00"),
+            ("other-costs", ""),
+            ("beneficiary", "  "),
+            ("notes", ""),
+        ],
+    );
+    let response = app.oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        get_redirect_location(&response).unwrap(),
+        format!(
+            "/factures/{}/items?errorMsg=Le+b%C3%A9n%C3%A9ficiaire+est+requis.",
+            facture_id
+        )
+    );
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM facture_items")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn test_create_item_without_price_redirects_with_error() {
+    let pool = create_test_db().await.unwrap();
+    let (facture_id, product_id) = empty_facture_of_type(&pool, "Alteration").await;
+
+    let app = facture_router().with_state(make_state(pool).await);
+    let product_id = product_id.to_string();
+    let request = post_form_request(
+        &format!("/factures/{}/items", facture_id),
+        &[
+            ("product-id", &product_id),
+            ("quantity", "1"),
+            ("price", ""),
+            ("rebate-dollar", "0.00"),
+        ],
+    );
+    let response = app.oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        get_redirect_location(&response).unwrap(),
+        format!(
+            "/factures/{}/items?errorMsg=Le+prix+unitaire+est+requis.",
+            facture_id
+        )
+    );
+}
+
+#[tokio::test]
+async fn test_update_item_state_uses_the_form_fields() {
+    let pool = create_test_db().await.unwrap();
+    let (facture_id, product_id) = empty_facture_of_type(&pool, "Product").await;
+    let mut tx = pool.begin().await.unwrap();
+    let item_id = FactureItemFixture::product_item(facture_id, product_id)
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a facture item id after insert");
+    tx.commit().await.unwrap();
+
+    let app = facture_router().with_state(make_state(pool.clone()).await);
+    let url = format!("/factures/{}/items/{}/update-state", facture_id, item_id);
+
+    // A blank date is refused
+    let request = post_form_request(&url, &[("type", "PlaceOrder"), ("date", "")]);
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert!(
+        get_redirect_location(&response)
+            .unwrap()
+            .contains("errorMsg=Aucune+date")
+    );
+
+    // The modal's `type` field is accepted
+    let request = post_form_request(&url, &[("type", "PlaceOrder"), ("date", "2026-03-20")]);
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        get_redirect_location(&response).unwrap(),
+        format!("/factures/{}/items/{}?success=true", facture_id, item_id)
+    );
+    let (statut_type, date): (String, String) =
+        sqlx::query_as("SELECT statut_type, date FROM statuts WHERE facture_item_id = ?")
+            .bind(item_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        (statut_type.as_str(), date.as_str()),
+        ("PlaceOrder", "2026-03-20")
+    );
+}

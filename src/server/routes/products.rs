@@ -14,7 +14,11 @@ use serde::Deserialize;
 
 use crate::server::{
     models::products::ProductAdminForm,
-    routes::{RouterConfig, bootstrap::AppState, errors::AppError},
+    routes::{
+        RouterConfig,
+        bootstrap::AppState,
+        errors::{AppError, RedirectOnValidation},
+    },
     services::products::{
         create_admin_product, list_admin_products, load_all_product_type_names,
         load_ordering_cards, load_product_for_edit, load_product_images_page,
@@ -68,7 +72,9 @@ async fn create_product(
     State(pool): State<SqlitePool>,
     Form(form): Form<ProductAdminForm>,
 ) -> Result<Redirect, AppError> {
-    let id = create_admin_product(&pool, form).await?;
+    let id = create_admin_product(&pool, form)
+        .await
+        .redirect_on_validation("/admin/products/add-product")?;
     Ok(Redirect::to(&format!("/admin/products/{id}?success=true")))
 }
 
@@ -89,7 +95,9 @@ async fn update_product(
     Path(id): Path<i64>,
     Form(form): Form<ProductAdminForm>,
 ) -> Result<Redirect, AppError> {
-    update_admin_product(&pool, id, form).await?;
+    update_admin_product(&pool, id, form)
+        .await
+        .redirect_on_validation(format!("/admin/products/{id}"))?;
     Ok(Redirect::to(&format!("/admin/products/{id}?success=true")))
 }
 

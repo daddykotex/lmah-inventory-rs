@@ -113,19 +113,21 @@ use crate::server::{
         },
     },
     services::storage::bytes_to_public_storage,
-    utils::money::parse_money,
+    utils::{money::parse_money, validation::invalid_because},
 };
 
 /// Create a new product from form data
 pub async fn insert_product(pool: &SqlitePool, form: ProductForm) -> Result<i64> {
+    let form = form.validated()?;
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
     let price = form
         .price
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
-        .map_err(anyhow::Error::msg)?;
+        .map_err(|e| invalid_because("Le prix est invalide.", e))?;
 
     let to_insert = ProductInsert {
         name: form.name,
@@ -138,6 +140,8 @@ pub async fn insert_product(pool: &SqlitePool, form: ProductForm) -> Result<i64>
         .insert_one(&mut tx)
         .await?
         .expect("An ID should be generated for a new Product");
+
+    replace_product_types(inserted_id, &[form.product_type], &mut tx).await?;
 
     tx.commit().await.context("Failed to commit transaction")?;
 
@@ -153,6 +157,7 @@ fn parse_optional_price(raw: Option<&str>) -> Result<Option<i64>> {
 
 /// Create a product from the admin form (with types + visibility).
 pub async fn create_admin_product(pool: &SqlitePool, form: ProductAdminForm) -> Result<i64> {
+    let form = form.validated()?;
     let price = parse_optional_price(form.price.as_deref())?;
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
@@ -181,6 +186,7 @@ pub async fn update_admin_product(
     id: i64,
     form: ProductAdminForm,
 ) -> Result<u64> {
+    let form = form.validated()?;
     let price = parse_optional_price(form.price.as_deref())?;
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 

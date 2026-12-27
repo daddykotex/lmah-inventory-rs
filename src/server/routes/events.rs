@@ -9,7 +9,10 @@ use sqlx::SqlitePool;
 
 use crate::server::{
     models::events::{EventForm, EventView},
-    routes::{bootstrap::AppState, errors::AppError},
+    routes::{
+        bootstrap::AppState,
+        errors::{AppError, RedirectOnValidation},
+    },
     services::{
         config::load_event_types,
         events::{insert_event, load_one_event, select_all, update_event},
@@ -47,7 +50,9 @@ async fn update_one_event(
     Path(event_id): Path<i64>,
     Form(update): Form<EventForm>,
 ) -> Result<Redirect, AppError> {
-    update_event(&pool, event_id, update).await?;
+    update_event(&pool, event_id, update)
+        .await
+        .redirect_on_validation(format!("/events/{}", event_id))?;
     let url = format!("/events/{}?success=true", event_id);
     Ok(Redirect::to(&url))
 }
@@ -56,7 +61,9 @@ async fn create_one_event(
     State(pool): State<SqlitePool>,
     Form(create): Form<EventForm>,
 ) -> Result<Redirect, AppError> {
-    let id = insert_event(&pool, create).await?;
+    let id = insert_event(&pool, create)
+        .await
+        .redirect_on_validation("/events/new")?;
     let url = format!("/events/{}?success=true", id);
     Ok(Redirect::to(&url))
 }

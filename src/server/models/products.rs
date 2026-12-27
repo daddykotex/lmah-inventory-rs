@@ -2,6 +2,7 @@ use serde::Deserialize;
 use sqlx::prelude::FromRow;
 
 use crate::server::models::product_types::ProductTypeView;
+use crate::server::utils::validation::{required, required_opt};
 
 /// Database row structure for products table
 /// Note: Airtable ID mapping is stored in the airtable_mapping table
@@ -92,11 +93,28 @@ impl ProductInfo {
 // Form structure for POST endpoint
 #[derive(Deserialize, Debug)]
 pub struct ProductForm {
+    #[serde(rename = "type")]
+    pub product_type: String,
     pub name: String,
     pub price: Option<String>,
     pub liquidation: Option<bool>,
     #[serde(rename = "visible-on-site")]
     pub visible_on_site: Option<bool>,
+}
+
+impl ProductForm {
+    /// Enforces the fields marked `required` in the facture's add-product form.
+    pub fn validated(self) -> anyhow::Result<Self> {
+        Ok(Self {
+            product_type: required(&self.product_type, "Le type de produit est requis.")?,
+            name: required(&self.name, "Le nom du produit est requis.")?,
+            price: Some(required_opt(
+                self.price.as_deref(),
+                "Le prix unitaire est requis.",
+            )?),
+            ..self
+        })
+    }
 }
 
 /// Admin form for creating and editing products from /admin/products.
@@ -114,6 +132,14 @@ pub struct ProductAdminForm {
 }
 
 impl ProductAdminForm {
+    /// Enforces the fields marked `required` in the admin product form.
+    pub fn validated(self) -> anyhow::Result<Self> {
+        Ok(Self {
+            name: required(&self.name, "Le nom du produit est requis.")?,
+            ..self
+        })
+    }
+
     pub fn is_visible(&self) -> bool {
         self.visible_on_site.as_deref() == Some("on")
     }

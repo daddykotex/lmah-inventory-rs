@@ -266,7 +266,17 @@ async fn create_facture_with_new_client_handler(
 ) -> Result<Redirect, AppError> {
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
-    let client_id = clients::insert_client(&mut tx, client_form).await?;
+    let client_id = clients::insert_client(&mut tx, client_form)
+        .await
+        .redirect_on_validation(match &facture_type_query.facture_type {
+            Some(t) => format!(
+                "/factures/new/new-client?{}",
+                form_urlencoded::Serializer::new(String::new())
+                    .append_pair("facture-type", t)
+                    .finish()
+            ),
+            None => "/factures/new/new-client".to_string(),
+        })?;
 
     let facture_type = facture_type_query
         .facture_type
@@ -287,7 +297,9 @@ async fn create_and_link_event_handler(
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
     // Create the event
-    let event_id = events::insert_event(&pool, event_form).await?;
+    let event_id = events::insert_event(&pool, event_form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/select-event", facture_id))?;
 
     // Link it to the facture
     link_event(&mut tx, facture_id, event_id).await?;
@@ -321,7 +333,9 @@ async fn create_product_handler(
     Path(facture_id): Path<i64>,
     Form(form): Form<ProductForm>,
 ) -> Result<Redirect, AppError> {
-    let product_id = products::insert_product(&pool, form).await?;
+    let product_id = products::insert_product(&pool, form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/add-product", facture_id))?;
     let url = format!(
         "/factures/{}/add-item/{}?success=true",
         facture_id, product_id
@@ -367,7 +381,9 @@ async fn update_item_state_handler(
     Path((facture_id, item_id)): Path<(i64, i64)>,
     Form(form): Form<StatusForm>,
 ) -> Result<Redirect, AppError> {
-    insert_status(&pool, facture_id, item_id, form).await?;
+    insert_status(&pool, facture_id, item_id, form)
+        .await
+        .redirect_on_validation(format!("/factures/{}/items/{}", facture_id, item_id))?;
     let url = format!("/factures/{}/items/{}?success=true", facture_id, item_id);
     Ok(Redirect::to(&url))
 }

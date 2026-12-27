@@ -74,6 +74,7 @@ async fn validate_payment_amount(
 
 /// Insert a new payment
 pub async fn insert_payment(pool: &SqlitePool, facture_id: i64, form: PaymentForm) -> Result<i64> {
+    let form = form.validated()?;
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
     let amount =
@@ -102,6 +103,7 @@ pub async fn insert_payment(pool: &SqlitePool, facture_id: i64, form: PaymentFor
 
 /// Update an existing payment
 pub async fn update_payment(pool: &SqlitePool, payment_id: i64, form: PaymentForm) -> Result<u64> {
+    let form = form.validated()?;
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
     // Verify payment exists and get facture_id

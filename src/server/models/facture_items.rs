@@ -1,6 +1,8 @@
 use serde::Deserialize;
 use sqlx::prelude::FromRow;
 
+use crate::server::utils::validation::required_opt;
+
 /// Database row structure for facture_items table
 /// This is a polymorphic table with type-specific fields
 #[derive(Debug, FromRow)]
@@ -290,4 +292,35 @@ pub struct FactureItemForm {
     // Alteration-specific
     #[serde(rename = "rebate-dollar")]
     pub rebate_dollar: Option<String>,
+
+    // Initial status of a floor item, only on creation
+    pub status: Option<String>,
+}
+
+impl FactureItemForm {
+    /// Enforces the fields marked `required` in the item form of `item_type`
+    /// ("Product", "Location" or "Alteration"). The price, required for every
+    /// type, is checked when it is parsed.
+    pub fn validate_required(&self, item_type: &str) -> anyhow::Result<()> {
+        match item_type {
+            "Location" => {
+                required_opt(self.beneficiary.as_deref(), "Le bénéficiaire est requis.")?;
+            }
+            "Alteration" => {
+                required_opt(self.rebate_dollar.as_deref(), "Le rabais est requis.")?;
+            }
+            _ => {
+                // Only dresses can be a non-floor item: their measurements
+                // are shown, and required, when it is not one.
+                if !self.floor_item.unwrap_or(false) {
+                    required_opt(self.size.as_deref(), "La grandeur est requise.")?;
+                    required_opt(self.chest.as_deref(), "Le buste est requis.")?;
+                    required_opt(self.waist.as_deref(), "La taille est requise.")?;
+                    required_opt(self.hips.as_deref(), "La hanche est requise.")?;
+                    required_opt(self.color.as_deref(), "La couleur est requise.")?;
+                }
+            }
+        }
+        Ok(())
+    }
 }

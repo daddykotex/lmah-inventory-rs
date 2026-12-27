@@ -157,6 +157,7 @@ pub async fn insert_status(
     facture_item_id: i64,
     form: StatusForm,
 ) -> Result<i64> {
+    let form = form.validated()?;
     let mut tx = pool.begin().await.context("Failed to begin transaction")?;
 
     let to_insert = StatutInsert {

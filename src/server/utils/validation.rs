@@ -37,6 +37,33 @@ pub fn invalid_because(message: impl Into<String>, cause: impl fmt::Display) -> 
     invalid(message)
 }
 
+/// Backend counterpart of a `required` input: rejects a blank value with
+/// `message`, otherwise returns it trimmed.
+pub fn required(value: &str, message: &str) -> anyhow::Result<String> {
+    let value = value.trim();
+    if value.is_empty() {
+        Err(invalid(message))
+    } else {
+        Ok(value.to_string())
+    }
+}
+
+/// Same as [`required`], for a field the browser may not send at all.
+pub fn required_opt(value: Option<&str>, message: &str) -> anyhow::Result<String> {
+    required(value.unwrap_or_default(), message)
+}
+
+/// Backend counterpart of a `required` date picker: rejects a blank or
+/// malformed date with `message`, otherwise returns it trimmed.
+pub fn required_date(value: &str, message: &str) -> anyhow::Result<String> {
+    let value = required(value, message)?;
+    if is_valid_date(&value) {
+        Ok(value)
+    } else {
+        Err(invalid(message))
+    }
+}
+
 /// Parses a `YYYY-MM-DD` date, as produced by the date pickers.
 pub fn is_valid_date(s: &str) -> bool {
     let mut parts = s.trim().splitn(3, '-');

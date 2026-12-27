@@ -18,7 +18,7 @@ use crate::server::{
         product_types::{ProductTypeRow, ProductTypeView},
         products::{ProductInfo, ProductRow, ProductView},
         refunds::{RefundRow, RefundView},
-        statuts::{State, StateView, StatutRow},
+        statuts::{FLOOR_ITEM_INITIAL_TRANSITIONS, State, StateView, StatutRow},
     },
     services::{
         config::{
@@ -32,7 +32,7 @@ use anyhow::{Context, Result};
 use sqlx::SqlitePool;
 
 use crate::server::utils::money::parse_money;
-use crate::server::utils::validation::{invalid, invalid_because, is_valid_date};
+use crate::server::utils::validation::{invalid, invalid_because, is_valid_date, required_opt};
 
 type ProductsOrRedirect = std::result::Result<Vec<ProductInfo>, ProductView>;
 
@@ -201,14 +201,24 @@ pub async fn blank_facture_item(
         seamstresses: config_seamstresses,
     };
 
-    let facture_item = FactureItemView::blank(&product_row.name, product_row.price);
-
     tx.commit().await.context("Failed to commit transaction")?;
+
+    let product_info = ProductInfo {
+        product: ProductView::from(product_row),
+        types: vec![ProductTypeView::from(product_type_row)],
+    };
+    // Like the original: default to the reduced (liquidation) price, then the regular price.
+    let default_price = product_info.reduced_price().or(product_info.product.price);
+    let ProductInfo {
+        product,
+        types: mut product_types,
+    } = product_info;
+    let facture_item = FactureItemView::blank(&product.name, default_price);
 
     let item_entry = FactureItemEntry {
         item: facture_item,
         state,
-        product: ProductView::from(product_row),
+        product,
     };
     let facture_info = FactureInfo {
         facture: facture_view,
@@ -219,7 +229,7 @@ pub async fn blank_facture_item(
     Ok(PageAddOneFactureItemData {
         facture_info,
         item: item_entry,
-        product_type: ProductTypeView::from(product_type_row),
+        product_type: product_types.remove(0),
         form_config,
     })
 }
@@ -1038,35 +1048,42 @@ pub async fn insert_facture_item(
     let item_type = facture
         .facture_type
         .unwrap_or_else(|| "Product".to_string());
+    form.validate_required(&item_type)?;
 
     let quantity: Option<i64> = form
         .quantity
         .as_deref()
-        .map(|r| r.parse())
+        .filter(|r| !r.trim().is_empty())
+        .map(|r| r.trim().parse())
         .transpose()
         .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
 
     let price = form
         .price
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
-        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?
+        .ok_or_else(|| invalid("Le prix unitaire est requis."))?;
     let insurance = form
         .insurance
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
         .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let other_costs = form
         .other_costs
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
         .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let rebate_dollar = form
         .rebate_dollar
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
         .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
@@ -1107,7 +1124,7 @@ pub async fn insert_facture_item(
         facture_id,
         product_id: form.product_id,
         item_type,
-        price,
+        price: Some(price),
         notes: form.notes,
         quantity: quantity.unwrap_or(1),
         extra_large_size,
@@ -1124,13 +1141,23 @@ pub async fn insert_facture_item(
         rebate_dollar,
     };
 
+    // A floor item starts with the status chosen in the form
+    let initial_status = if to_insert.floor_item {
+        let status = required_opt(form.status.as_deref(), "Le status est requis.")?;
+        if !FLOOR_ITEM_INITIAL_TRANSITIONS.contains(&status.as_str()) {
+            return Err(invalid("Le status est invalide."));
+        }
+        Some(status)
+    } else {
+        None
+    };
+
     let inserted_id = to_insert
         .insert_one(&mut tx)
         .await?
         .expect("An ID should be generated for a new FactureItem");
 
-    // If floor_item is true, create initial status record
-    if to_insert.floor_item {
+    if let Some(statut_type) = initial_status {
         use crate::server::models::statuts::StatutInsert;
 
         // Get today's date from SQLite
@@ -1142,7 +1169,7 @@ pub async fn insert_facture_item(
         let initial_status = StatutInsert {
             facture_id,
             facture_item_id: inserted_id,
-            statut_type: "RecordingOutDate".to_string(), // Initial status for floor items
+            statut_type,
             date: today.0,
             seamstress: None,
         };
@@ -1164,40 +1191,47 @@ pub async fn update_facture_item(
 
     // Verify item exists
     let maybe_item = FactureItemRow::select_one(item_id, &mut *tx).await?;
-    let _existing_item = maybe_item.ok_or(anyhow::Error::msg(format!(
+    let existing_item = maybe_item.ok_or(anyhow::Error::msg(format!(
         "Facture item with id {} not found",
         item_id
     )))?;
+    form.validate_required(&existing_item.item_type)?;
 
     let floor_item = form.floor_item.unwrap_or(false);
 
     let quantity: Option<i64> = form
         .quantity
         .as_deref()
-        .map(|r| r.parse())
+        .filter(|r| !r.trim().is_empty())
+        .map(|r| r.trim().parse())
         .transpose()
         .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let price = form
         .price
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
-        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
+        .map_err(|e| invalid_because("Le formulaire est invalide.", e))?
+        .ok_or_else(|| invalid("Le prix unitaire est requis."))?;
     let insurance = form
         .insurance
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
         .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let other_costs = form
         .other_costs
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
         .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
     let rebate_dollar = form
         .rebate_dollar
         .as_deref()
+        .filter(|r| !r.trim().is_empty())
         .map(parse_money)
         .transpose()
         .map_err(|e| invalid_because("Le formulaire est invalide.", e))?;
