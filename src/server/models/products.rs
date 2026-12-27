@@ -73,6 +73,7 @@ impl From<ProductRow> for ProductView {
 pub struct ProductInfo {
     pub product: ProductView,
     pub types: Vec<ProductTypeView>,
+    pub front_image_url: Option<String>,
 }
 
 impl ProductInfo {

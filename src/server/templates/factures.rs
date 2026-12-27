@@ -1896,6 +1896,9 @@ fn select_item(facture_id: i64, products: Vec<ProductInfo>) -> Markup {
                                                 h6."card-subtitle text-muted" {
                                                     (types) @if let Some(price) = p.reduced_price() { " - Prix réduit "(format_cents(price)) "$" }
                                                 }
+                                                @if let Some(url) = &p.front_image_url {
+                                                    img."img-fluid rounded" loading="lazy" src=(url);
+                                                }
                                                 a."card-link stretched-link" href=(add_one_item_url) {}
                                             }
                                         }

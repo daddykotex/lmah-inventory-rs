@@ -16,7 +16,7 @@ use crate::server::{
         factures::{FactureInsert, FactureRow, FactureView},
         payments::{PaymentRow, PaymentView},
         product_types::{ProductTypeRow, ProductTypeView},
-        products::{ProductInfo, ProductRow, ProductView},
+        products::{ProductImageRow, ProductInfo, ProductRow, ProductView},
         refunds::{RefundRow, RefundView},
         statuts::{FLOOR_ITEM_INITIAL_TRANSITIONS, State, StateView, StatutRow},
     },
@@ -66,7 +66,15 @@ pub async fn load_products_to_add(
             let products = ProductRow::select_only_products(&mut *tx).await?;
             let product_types = ProductTypeRow::select_only_products(&mut *tx).await?;
             let products = products.into_iter().map(ProductView::from).collect();
-            let products = build_product_info(products, product_types);
+            let mut products = build_product_info(products, product_types);
+            let front_images: std::collections::HashMap<i64, String> =
+                ProductImageRow::select_all_front_urls(&mut *tx)
+                    .await?
+                    .into_iter()
+                    .collect();
+            for p in products.iter_mut() {
+                p.front_image_url = front_images.get(&p.product.id).cloned();
+            }
             Ok(products)
         }
         _ => anyhow::bail!("Invalid facture type"),
@@ -95,6 +103,7 @@ fn build_product_info(products: Vec<ProductView>, types: Vec<(i64, String)>) -> 
                 let mut pi = ProductInfo {
                     product: p,
                     types: vec![],
+                    front_image_url: None,
                 };
                 // continue iterate over types
                 loop {
@@ -206,12 +215,14 @@ pub async fn blank_facture_item(
     let product_info = ProductInfo {
         product: ProductView::from(product_row),
         types: vec![ProductTypeView::from(product_type_row)],
+        front_image_url: None,
     };
     // Like the original: default to the reduced (liquidation) price, then the regular price.
     let default_price = product_info.reduced_price().or(product_info.product.price);
     let ProductInfo {
         product,
         types: mut product_types,
+        ..
     } = product_info;
     let facture_item = FactureItemView::blank(&product.name, default_price);
 
@@ -780,6 +791,7 @@ fn test_build_product_info() {
     let expected = Vec::from([
         ProductInfo {
             product: dummy(1),
+            front_image_url: None,
             types: Vec::from([
                 ProductTypeView {
                     name: "robe".to_string(),
@@ -791,18 +803,21 @@ fn test_build_product_info() {
         },
         ProductInfo {
             product: dummy(2),
+            front_image_url: None,
             types: Vec::from([ProductTypeView {
                 name: "gaine".to_string(),
             }]),
         },
         ProductInfo {
             product: dummy(3),
+            front_image_url: None,
             types: Vec::from([ProductTypeView {
                 name: "robe".to_string(),
             }]),
         },
         ProductInfo {
             product: dummy(4),
+            front_image_url: None,
             types: Vec::from([ProductTypeView {
                 name: "other".to_string(),
             }]),
@@ -836,6 +851,7 @@ fn test_build_product_info_more_types_than_product() {
 
     let expected = Vec::from([ProductInfo {
         product: dummy(2),
+        front_image_url: None,
         types: Vec::from([ProductTypeView {
             name: "gaine".to_string(),
         }]),

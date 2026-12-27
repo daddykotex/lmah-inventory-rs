@@ -556,6 +556,20 @@ impl ProductImageRow {
         Ok(result)
     }
 
+    /// All front images, keyed by product id.
+    pub async fn select_all_front_urls<'c, E>(executor: E) -> Result<Vec<(i64, String)>>
+    where
+        E: Executor<'c, Database = Sqlite>,
+    {
+        let result: Vec<(i64, String)> =
+            sqlx::query_as("SELECT product_id, url FROM product_images WHERE position = 'front'")
+                .fetch_all(executor)
+                .await
+                .context("Failed to retrieve product front images")?;
+
+        Ok(result)
+    }
+
     pub async fn delete_for_product_position(
         product_id: i64,
         position: &str,
