@@ -131,16 +131,17 @@ pub struct FactureItemView {
 impl FactureItemView {
     pub fn blank(
         product_name: &str,
+        product_price: Option<i64>,
     ) -> FactureItemValue<FactureItemLocation, FactureItemAlteration, FactureItemProduct> {
         match product_name {
             "Altération" => FactureItemValue::FactureItemAlteration(FactureItemAlteration {
-                price: None,
+                price: product_price,
                 notes: None,
                 quantity: 1,
                 rebate_dollar: None,
             }),
             "Location" => FactureItemValue::FactureItemLocation(FactureItemLocation {
-                price: None,
+                price: product_price,
                 notes: None,
                 quantity: 1,
                 beneficiary: None,
@@ -148,7 +149,7 @@ impl FactureItemView {
                 other_costs: None,
             }),
             _ => FactureItemValue::FactureItemProduct(FactureItemProduct {
-                price: None,
+                price: product_price,
                 notes: None,
                 quantity: 1,
                 extra_large_size: None,

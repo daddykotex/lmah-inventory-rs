@@ -201,7 +201,7 @@ pub async fn blank_facture_item(
         seamstresses: config_seamstresses,
     };
 
-    let facture_item = FactureItemView::blank(&product_row.name);
+    let facture_item = FactureItemView::blank(&product_row.name, product_row.price);
 
     tx.commit().await.context("Failed to commit transaction")?;
 
