@@ -9,3 +9,6 @@ inputs:
     inputs:
       nixpkgs:
         follows: nixpkgs
+nixpkgs:
+  permitted_unfree_packages:
+    - google-chrome
