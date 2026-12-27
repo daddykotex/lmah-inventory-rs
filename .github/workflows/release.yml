@@ -26,7 +26,10 @@ jobs:
       with:
         name: devenv
     - name: Install devenv.sh
-      run: nix profile add nixpkgs#devenv
+      # Pinned devenv release (with its own pinned nixpkgs and Nix), served
+      # from the devenv Cachix cache. `nixpkgs#devenv` follows nixpkgs-unstable
+      # and broke when its Nix stopped building against libgit2 2.0.
+      run: nix profile add github:cachix/devenv/v2.4.0
 
     - name: Install the sqlx-cli
       run: devenv shell cargo install sqlx-cli --no-default-features --features sqlite
@@ -52,7 +55,10 @@ jobs:
       with:
         name: devenv
     - name: Install devenv.sh
-      run: nix profile add nixpkgs#devenv
+      # Pinned devenv release (with its own pinned nixpkgs and Nix), served
+      # from the devenv Cachix cache. `nixpkgs#devenv` follows nixpkgs-unstable
+      # and broke when its Nix stopped building against libgit2 2.0.
+      run: nix profile add github:cachix/devenv/v2.4.0
 
     # Live smoke tests (tests/live_smoke_test.rs) require the `live-tests`
     # feature and a running copy of the original Scala app; they are
