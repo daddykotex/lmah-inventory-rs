@@ -2461,7 +2461,7 @@ pub fn page_select_item(facture_id: i64, products: Vec<ProductInfo>) -> Markup {
         (footer())
         (search_products())
     };
-    page("Nouvel événement", body)
+    page("Ajouter un item", body)
 }
 
 pub fn page_add_item(page_data: PageAddOneFactureItemData) -> Markup {
