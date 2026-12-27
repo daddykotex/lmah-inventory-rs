@@ -10,36 +10,6 @@ permissions:
   contents: write
 
 jobs:
-  test-db:
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-
-    runs-on: ${{ matrix.os }}
-    env:
-      DATABASE_URL: "sqlite://todelete.db"
-    steps:
-    - uses: actions/checkout@v7
-    - uses: cachix/install-nix-action@v32
-    - uses: cachix/cachix-action@v18
-      with:
-        name: devenv
-    - name: Install devenv.sh
-      # Pinned devenv release (with its own pinned nixpkgs and Nix), served
-      # from the devenv Cachix cache. `nixpkgs#devenv` follows nixpkgs-unstable
-      # and broke when its Nix stopped building against libgit2 2.0.
-      run: nix profile add github:cachix/devenv/v2.4.0
-
-    - name: Install the sqlx-cli
-      run: devenv shell cargo install sqlx-cli --no-default-features --features sqlite
-
-    - name: Create the database
-      run: devenv shell sqlx database create
-
-    - name: Apply the migrations
-      run: devenv shell sqlx migrate run
-
   build:
     strategy:
       matrix:
@@ -60,13 +30,34 @@ jobs:
       # and broke when its Nix stopped building against libgit2 2.0.
       run: nix profile add github:cachix/devenv/v2.4.0
 
+    # Cargo's downloaded crates and compiled dependencies. devenv.lock pins
+    # the Rust toolchain, so a toolchain change starts from a fresh cache.
+    - uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'devenv.lock') }}
+        restore-keys: |
+          cargo-${{ runner.os }}-
+
     # Live smoke tests (tests/live_smoke_test.rs) require the `live-tests`
     # feature and a running copy of the original Scala app; they are
     # intentionally skipped on CI.
     - name: Cargo test
       run: devenv shell cargo test
 
+    # Apply the migrations to a fresh database with the cli shipped in the
+    # release, the same way as in production.
+    - name: Apply the migrations
+      run: devenv shell cargo run --bin cli -- migrate --db-url sqlite://todelete.db --create
+
+    # Only needed for the release artifacts; `cargo test` already compiles
+    # everything on other pushes.
     - name: Cargo build
+      if: startsWith(github.ref, 'refs/tags/v')
       env:
         VERSION: ${{ github.ref_name }}
       run: devenv shell cargo build --release
