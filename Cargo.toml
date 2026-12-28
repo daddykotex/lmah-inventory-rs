@@ -63,6 +63,10 @@ live-tests = ["dep:chromiumoxide", "dep:scraper", "dep:url"]
 name = "live_smoke_test"
 required-features = ["live-tests"]
 
+[[test]]
+name = "e2e_test"
+required-features = ["live-tests"]
+
 # Source: https://emschwartz.me/your-clippy-config-should-be-stricter/#my-configs
 # and: https://billylevin.dev/posts/clippy-config/
 [lints.clippy]

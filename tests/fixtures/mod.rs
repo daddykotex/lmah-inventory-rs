@@ -34,11 +34,17 @@ impl SigningProvider for NoopSigner {
 pub const TEST_SITE_API_SECRET: &str = "s3cret-token";
 
 pub async fn make_state(pool: SqlitePool) -> AppState {
+    make_state_with_test_mode(pool, false).await
+}
+
+/// Same as [`make_state`], but lets the caller enable `TEST_MODE` so the
+/// dummy `/signin/complete?state=dummy&code=dummy` login works.
+pub async fn make_state_with_test_mode(pool: SqlitePool, test_mode: bool) -> AppState {
     let web_config = WebConfig::new(
         "".to_string(),
         "".to_string(),
         vec!["user@test.com".to_string()],
-        false,
+        test_mode,
     );
 
     let google_config = GoogleConfig::new(

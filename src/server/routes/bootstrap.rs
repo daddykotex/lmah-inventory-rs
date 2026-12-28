@@ -84,6 +84,13 @@ pub async fn setup_routes(db_pool: SqlitePool, config: RouterConfig, static_dir:
     let app_state = prepare_app_state(db_pool, config)
         .await
         .expect("Unable to prepare AppState");
+    build_router(app_state, static_dir)
+}
+
+/// Assemble the full application router from an already-built [`AppState`].
+/// Split from [`setup_routes`] so tests can supply their own state (e.g. with
+/// anonymous storage credentials) and still exercise the real route tree.
+pub fn build_router(app_state: AppState, static_dir: String) -> Router {
     let user_data: Option<UserData> = None;
 
     let authed_routes = Router::new()
