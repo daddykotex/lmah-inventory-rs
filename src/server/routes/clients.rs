@@ -14,7 +14,7 @@ use crate::server::{
         bootstrap::AppState,
         errors::{AppError, RedirectOnValidation},
     },
-    services::clients::{insert_client, select_all, select_one, update_client},
+    services::clients::{insert_client, load_one_client, select_all, update_client},
     templates::clients,
 };
 
@@ -34,13 +34,11 @@ async fn one_client(
     State(pool): State<SqlitePool>,
     Path(client_id): Path<i64>,
 ) -> Result<Markup, AppError> {
-    let maybe_client = select_one(&pool, client_id).await?;
-    let client = maybe_client.ok_or(anyhow::Error::msg(format!(
-        "Client with id {} not found",
-        client_id
-    )))?;
-    let client_view = ClientView::from(client);
-    Ok(clients::page_one_client(client_view))
+    let page_data = load_one_client(&pool, client_id).await?;
+    Ok(clients::page_one_client(
+        page_data.client,
+        page_data.related_factures,
+    ))
 }
 
 async fn update_one_client(

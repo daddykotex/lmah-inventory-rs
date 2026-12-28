@@ -1,6 +1,9 @@
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 
-use crate::server::{models::clients::ClientView, templates::utils::*};
+use crate::server::{
+    models::{clients::ClientView, factures::FactureView},
+    templates::{factures::facture_type, utils::*},
+};
 
 pub fn find_clients(
     container_id: &str,
@@ -177,13 +180,74 @@ fn client_form_helper() -> Markup {
     }
 }
 
-fn new_client(form: Markup) -> Markup {
+fn related_factures(factures: Vec<FactureView>) -> Markup {
+    html! {
+        @if factures.is_empty() {
+            p { "Aucune factures liées" }
+        } @else {
+            h3 {
+                "Factures liées:"
+            }
+            table."table table-sm" {
+                thead {
+                    tr {
+                        th scope="col" {
+                            "Actions"
+                        }
+                        th scope="col" {
+                            "No. de facture"
+                        }
+                        th scope="col" {
+                            "Date facture"
+                        }
+                        th scope="col" {
+                            "Type"
+                        }
+                    }
+                }
+                tbody {
+                    @for facture in factures {
+                        @let url = format!("/factures/{}/items", facture.id);
+                        tr {
+                            td {
+                                a."btn btn-sm btn-primary" href=(url) {
+                                    "Voir"
+                                }
+                            }
+                            td {
+                                (facture.id)
+                            }
+                            td {
+                                @if let Some(date) = &facture.date {
+                                    (date)
+                                }
+                            }
+                            td {
+                                (facture_type(&facture.facture_type))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn new_client(form: Markup, related_factures: Option<Markup>) -> Markup {
     html! {
         main role="main" {
             div."container-fluid" {
                 div."row" {
                     div."col-12" {
                         (form)
+                    }
+                }
+                @if let Some(related_factures) = related_factures {
+                    hr;
+                    div."row" {
+                        div."col-12" {
+                            (related_factures)
+                        }
                     }
                 }
             }
@@ -257,7 +321,7 @@ pub fn page_clients(clients: Vec<ClientView>) -> Markup {
     page("Clients", body)
 }
 
-pub fn page_one_client(client: ClientView) -> Markup {
+pub fn page_one_client(client: ClientView, factures: Vec<FactureView>) -> Markup {
     let update_url = format!("/clients/{}/update", client.id);
     let ClientFormMarkup {
         body: form_body,
@@ -266,7 +330,7 @@ pub fn page_one_client(client: ClientView) -> Markup {
 
     let body = html! {
         (navbar(MenuConstants::Clients))
-        (new_client(form_body))
+        (new_client(form_body, Some(related_factures(factures))))
         (footer())
         (javascript)
     };
@@ -280,7 +344,7 @@ pub fn page_new_client() -> Markup {
     } = new_client_form("/clients/new", None);
     let body = html! {
         (navbar(MenuConstants::Clients))
-        (new_client(form_body))
+        (new_client(form_body, None))
         (footer())
         (javascript)
     };

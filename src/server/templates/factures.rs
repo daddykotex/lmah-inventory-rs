@@ -698,7 +698,7 @@ fn list_the_items(facture_data: &FactureItemsData) -> Markup {
     }
 }
 
-fn facture_type(facture_type: &Option<String>) -> String {
+pub fn facture_type(facture_type: &Option<String>) -> String {
     let default = String::from("Product");
     let f = facture_type.as_ref().unwrap_or(&default);
     let f = f.as_str();

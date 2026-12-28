@@ -7,7 +7,7 @@ use insta::assert_snapshot;
 use lmah_inventory_rs::server::{database::insert::Insertable, routes::clients::client_router};
 use tower::ServiceExt;
 
-use crate::fixtures::{clients::ClientFixture, make_state};
+use crate::fixtures::{clients::ClientFixture, factures::FactureFixture, make_state};
 
 #[tokio::test]
 async fn test_list_clients_empty() {
@@ -94,6 +94,70 @@ async fn test_get_client_success() {
     let body = body_to_string(response.into_body()).await;
     assert_snapshot!("get_client_success", body);
     assert!(body.contains("value=\"Charlie\""));
+}
+
+#[tokio::test]
+async fn test_get_client_no_related_factures() {
+    let pool = create_test_db().await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let client_id = ClientFixture::charlie()
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a client id after insert");
+    tx.commit().await.unwrap();
+
+    let app = client_router().with_state(make_state(pool).await);
+    let response = app
+        .oneshot(get_request(&format!("/clients/{}", client_id)))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = body_to_string(response.into_body()).await;
+    assert!(body.contains("Aucune factures liées"));
+    assert!(!body.contains("Factures liées:"));
+}
+
+#[tokio::test]
+async fn test_get_client_with_related_factures() {
+    let pool = create_test_db().await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let client_id = ClientFixture::charlie()
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a client id after insert");
+    let other_client_id = ClientFixture::alice()
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a client id after insert");
+    let facture_id = FactureFixture::simple_product_facture(client_id, 0)
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a facture id after insert");
+    let other_facture_id = FactureFixture::simple_product_facture(other_client_id, 0)
+        .insert_one(&mut tx)
+        .await
+        .unwrap()
+        .expect("Did not get a facture id after insert");
+    tx.commit().await.unwrap();
+
+    let app = client_router().with_state(make_state(pool).await);
+    let response = app
+        .oneshot(get_request(&format!("/clients/{}", client_id)))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = body_to_string(response.into_body()).await;
+    assert!(body.contains("Factures liées:"));
+    assert!(body.contains(&format!("href=\"/factures/{}/items\"", facture_id)));
+    assert!(!body.contains(&format!("href=\"/factures/{}/items\"", other_facture_id)));
+    assert!(body.contains("2026-03-15"));
+    assert!(body.contains("Produits"));
 }
 
 #[tokio::test]

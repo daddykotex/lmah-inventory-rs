@@ -150,6 +150,26 @@ impl FactureRow {
 
         Ok(result)
     }
+
+    pub async fn select_for_client<'c, E>(client_id: i64, executor: E) -> Result<Vec<FactureRow>>
+    where
+        E: Executor<'c, Database = Sqlite>,
+    {
+        let table = FactureRow::table();
+        let result: Vec<FactureRow> = sqlx::query_as(&format!(
+            "SELECT * FROM {} WHERE client_id = ? ORDER BY id DESC",
+            table.table_name()
+        ))
+        .bind(client_id)
+        .fetch_all(executor)
+        .await
+        .context(format!(
+            "Failed to retrieve factures for client {}",
+            client_id
+        ))?;
+
+        Ok(result)
+    }
 }
 
 // === FACTURE ITEM QUERIES ===

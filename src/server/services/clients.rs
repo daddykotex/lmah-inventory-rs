@@ -1,6 +1,10 @@
 use crate::server::{
     database::{insert::Insertable, select::Selectable, update::Updatable},
-    models::clients::{ClientForm, ClientInsert, ClientRow},
+    models::{
+        PageOneClient,
+        clients::{ClientForm, ClientInsert, ClientRow},
+        factures::{FactureRow, FactureView},
+    },
 };
 use anyhow::{Context, Result};
 use sqlx::SqlitePool;
@@ -43,4 +47,23 @@ pub async fn update_client(pool: &SqlitePool, id: i64, form: ClientForm) -> Resu
     tx.commit().await.context("Failed to commit transaction")?;
 
     Ok(rows_affected)
+}
+
+pub async fn load_one_client(pool: &SqlitePool, client_id: i64) -> Result<PageOneClient> {
+    let mut tx = pool.begin().await.context("Failed to begin transaction")?;
+    let client = ClientRow::select_one(client_id, &mut *tx).await?;
+    let client = client.ok_or(anyhow::Error::msg(format!(
+        "Client with id {} not found",
+        client_id
+    )))?;
+    let related_factures = FactureRow::select_for_client(client_id, &mut *tx).await?;
+    tx.commit().await.context("Failed to commit transaction")?;
+
+    Ok(PageOneClient {
+        client: client.into(),
+        related_factures: related_factures
+            .into_iter()
+            .map(FactureView::from)
+            .collect(),
+    })
 }

@@ -130,6 +130,11 @@ pub struct FactureAndClient {
     pub client: ClientView,
 }
 
+pub struct PageOneClient {
+    pub client: ClientView,
+    pub related_factures: Vec<FactureView>,
+}
+
 pub struct PageOneEvent {
     pub event: EventView,
     pub event_types: Vec<String>,
