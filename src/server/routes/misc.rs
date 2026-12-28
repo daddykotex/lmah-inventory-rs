@@ -1,7 +1,7 @@
 use axum::{Router, extract::State, response::IntoResponse, routing::get};
 use axum_streams::{CsvStreamFormat, StreamBodyAs};
 use futures_util::StreamExt;
-use maud::Markup;
+use maud::Html;
 use sqlx::SqlitePool;
 
 use crate::server::{
@@ -15,17 +15,17 @@ use crate::server::{
     },
     templates::misc::{page_admin, page_help, page_wait},
 };
-async fn wait() -> Result<Markup, AppError> {
+async fn wait() -> Result<Html, AppError> {
     Ok(page_wait())
 }
 
-async fn help(State(db_pool): State<SqlitePool>) -> Result<Markup, AppError> {
+async fn help(State(db_pool): State<SqlitePool>) -> Result<Html, AppError> {
     let event_types = load_event_types(&db_pool).await?;
     let extra = load_extra_large_amount(&db_pool).await?;
     Ok(page_help(event_types, extra))
 }
 
-async fn admin(State(db_pool): State<SqlitePool>) -> Result<Markup, AppError> {
+async fn admin(State(db_pool): State<SqlitePool>) -> Result<Html, AppError> {
     let factures = load_all_factures(&db_pool).await?;
     Ok(page_admin(factures))
 }

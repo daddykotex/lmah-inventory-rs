@@ -7,7 +7,7 @@ use axum::{
 };
 use axum_extra::extract::Form;
 use google_cloud_storage::client::Storage;
-use maud::Markup;
+use maud::Html;
 use sqlx::SqlitePool;
 
 use serde::Deserialize;
@@ -36,7 +36,7 @@ struct OrderingForm {
 async fn ordering_page(
     State(pool): State<SqlitePool>,
     Path(slug): Path<String>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let (table, url_slug, label) = ordering_table_for_slug(&slug)
         .ok_or_else(|| anyhow::anyhow!("Unknown ordering table: {slug}"))?;
     let cards = load_ordering_cards(&pool, table).await?;
@@ -58,12 +58,12 @@ async fn save_ordering_handler(
     )))
 }
 
-async fn list_products(State(pool): State<SqlitePool>) -> Result<Markup, AppError> {
+async fn list_products(State(pool): State<SqlitePool>) -> Result<Html, AppError> {
     let entries = list_admin_products(&pool).await?;
     Ok(products::page_admin_products_list(entries))
 }
 
-async fn new_product_form(State(pool): State<SqlitePool>) -> Result<Markup, AppError> {
+async fn new_product_form(State(pool): State<SqlitePool>) -> Result<Html, AppError> {
     let all_types = load_all_product_type_names(&pool).await?;
     Ok(products::page_admin_product_new(all_types))
 }
@@ -81,7 +81,7 @@ async fn create_product(
 async fn edit_product_form(
     State(pool): State<SqlitePool>,
     Path(id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let data = load_product_for_edit(&pool, id).await?;
     Ok(products::page_admin_product_edit(
         data.product,
@@ -104,7 +104,7 @@ async fn update_product(
 async fn images_page(
     State(pool): State<SqlitePool>,
     Path(id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let data = load_product_images_page(&pool, id).await?;
     Ok(products::page_admin_product_images(data))
 }

@@ -5,7 +5,7 @@ use axum::{
     response::Redirect,
     routing::{get, post},
 };
-use maud::Markup;
+use maud::Html;
 use sqlx::SqlitePool;
 
 use crate::server::{
@@ -18,7 +18,7 @@ use crate::server::{
     templates::clients,
 };
 
-async fn list_clients(State(pool): State<SqlitePool>) -> Result<Markup, AppError> {
+async fn list_clients(State(pool): State<SqlitePool>) -> Result<Html, AppError> {
     let clients = select_all(&pool).await?;
     let client_views = clients.into_iter().map(ClientView::from).collect();
     let rendered = clients::page_clients(client_views);
@@ -26,14 +26,14 @@ async fn list_clients(State(pool): State<SqlitePool>) -> Result<Markup, AppError
     Ok(rendered)
 }
 
-async fn new_client() -> Result<Markup, AppError> {
+async fn new_client() -> Result<Html, AppError> {
     Ok(clients::page_new_client())
 }
 
 async fn one_client(
     State(pool): State<SqlitePool>,
     Path(client_id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let page_data = load_one_client(&pool, client_id).await?;
     Ok(clients::page_one_client(
         page_data.client,

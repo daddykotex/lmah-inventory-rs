@@ -1,4 +1,4 @@
-use maud::{DOCTYPE, Markup, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 use time::OffsetDateTime;
 
 use crate::server::{
@@ -27,13 +27,13 @@ use crate::server::{
     utils::money::format_cents,
 };
 struct TransactionPage {
-    body: Markup,
-    javascript: Markup,
+    body: Html,
+    javascript: Html,
 }
 
 struct FuzzySearch {
-    body: Markup,
-    javascript: Markup,
+    body: Html,
+    javascript: Html,
 }
 
 fn fuzzy_search_client(facture_type: &str, clients: Vec<ClientView>) -> FuzzySearch {
@@ -59,7 +59,7 @@ fn fuzzy_search_client(facture_type: &str, clients: Vec<ClientView>) -> FuzzySea
             }
         }
         style {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 #fuzzy-results {
                     display: flex;
                 }
@@ -75,8 +75,8 @@ fn fuzzy_search_client(facture_type: &str, clients: Vec<ClientView>) -> FuzzySea
         script async src="https://cdnjs.cloudflare.com/ajax/libs/fuse.js/3.4.5/fuse.min.js" {}
 
         script type="text/javascript" {
-            (PreEscaped(clients))
-            (PreEscaped(r##"
+            (Html::from_already_escaped(clients))
+            (Html::from_already_escaped_const(r##"
                 /*
                 list is an array of json object
                 inputIds is a json object representing selectors eg: `{"firstname": "Prenom", "lastname": "Nom"}`
@@ -130,10 +130,10 @@ fn fuzzy_search_client(facture_type: &str, clients: Vec<ClientView>) -> FuzzySea
     FuzzySearch { body, javascript }
 }
 
-fn search_products() -> Markup {
+fn search_products() -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r##"
+            (Html::from_already_escaped_const(r##"
                 $(document).ready(function () {
                     function setClass(inputLength) {
                         if (inputLength > 0) {
@@ -206,10 +206,10 @@ fn search_products() -> Markup {
     }
 }
 
-fn item_form_scripts() -> Markup {
+fn item_form_scripts() -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 $(document).ready(function () {
                     $('form button.set-client-name').unbind('click').click(function() {
                         var name = $(this).attr('data-name');
@@ -310,10 +310,10 @@ fn item_form_scripts() -> Markup {
     }
 }
 
-fn find_factures() -> Markup {
+fn find_factures() -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 $(document).ready(function() {
                     $("table.find-facture").tablesorter({
                         theme : "bootstrap",
@@ -338,8 +338,8 @@ fn find_factures() -> Markup {
     }
 }
 
-fn payment_form_script() -> Markup {
-    let setup_transaction_validation = PreEscaped(
+fn payment_form_script() -> Html {
+    let setup_transaction_validation = Html::from_already_escaped_const(
         r#"
         function setupTransactionValidation(id) {
             function computeFutureBalance(balance, newValue) {
@@ -403,10 +403,10 @@ fn payment_form_script() -> Markup {
         }
     }
 }
-fn table_transaction_scripts() -> Markup {
+fn table_transaction_scripts() -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r##"
+            (Html::from_already_escaped_const(r##"
                 $(document).ready(function(){
                     $("table.payments-refunds").tablesorter({
                         theme : "bootstrap",
@@ -429,7 +429,7 @@ fn table_transaction_scripts() -> Markup {
     }
 }
 
-fn seamstresses(data: Vec<String>) -> Markup {
+fn seamstresses(data: Vec<String>) -> Html {
     match data.as_slice() {
         [] => html! {},
         [one] => html! { (one) },
@@ -450,7 +450,7 @@ fn the_items_action_col(
     facture_type: &Option<String>,
     location_item_id: i64,
     alteration_item_id: i64,
-) -> Markup {
+) -> Html {
     let default = String::from("Product");
     let f = facture_type.as_ref().unwrap_or(&default);
     let f = f.as_str();
@@ -466,7 +466,7 @@ fn the_items_action_col(
     }
 }
 
-fn item_row_action_col(facture_id: i64, facture_item_id: i64) -> Markup {
+fn item_row_action_col(facture_id: i64, facture_item_id: i64) -> Html {
     let item_url = format!("/factures/{}/items/{}", facture_id, facture_item_id);
     let delete_url = format!("{}/delete", item_url);
 
@@ -483,7 +483,7 @@ fn item_row_action_col(facture_id: i64, facture_item_id: i64) -> Markup {
     }
 }
 
-fn list_the_items_row(entry: &FactureItemEntry<FactureItemView>) -> Markup {
+fn list_the_items_row(entry: &FactureItemEntry<FactureItemView>) -> Html {
     match &entry.item.value {
         FactureItemValue::FactureItemProduct(value) => {
             html! {
@@ -586,7 +586,7 @@ fn list_the_items_row(entry: &FactureItemEntry<FactureItemView>) -> Markup {
     }
 }
 
-fn list_the_items(facture_data: &FactureItemsData) -> Markup {
+fn list_the_items(facture_data: &FactureItemsData) -> Html {
     let default = String::from("Product");
     let facture_type = facture_data
         .facture_info
@@ -709,7 +709,7 @@ pub fn facture_type(facture_type: &Option<String>) -> String {
     }
 }
 
-fn facture_info_client(facture: &FactureView, client: &ClientView) -> Markup {
+fn facture_info_client(facture: &FactureView, client: &ClientView) -> Html {
     html! {
         ul."ml-0 list-unstyled" {
             li {
@@ -758,7 +758,7 @@ fn facture_info_client(facture: &FactureView, client: &ClientView) -> Markup {
     }
 }
 
-fn facture_info_total(facture_computed: &FactureComputed) -> Markup {
+fn facture_info_total(facture_computed: &FactureComputed) -> Html {
     html! {
         table."table table-sm" {
             tbody {
@@ -829,7 +829,7 @@ fn facture_info_actions(
     show_transactions: bool,
     has_event: bool,
     is_cancelled: bool,
-) -> Markup {
+) -> Html {
     let url = format!("/factures/{}/items", facture_id);
     let transactions_url = format!("/factures/{}/transactions", facture_id);
     let event_url = format!("/factures/{}/select-event", facture_id);
@@ -890,7 +890,7 @@ fn facture_info_actions(
     }
 }
 
-fn event_details(facture_id: i64, event: &EventView) -> Markup {
+fn event_details(facture_id: i64, event: &EventView) -> Html {
     let unlink_url = format!("/factures/{}/unlink-event", facture_id);
     let event_url = format!("/events/{}", event.id);
     html! {
@@ -929,7 +929,7 @@ fn event_details(facture_id: i64, event: &EventView) -> Markup {
     }
 }
 
-fn facture_form(facture: &FactureView) -> Markup {
+fn facture_form(facture: &FactureView) -> Html {
     html! {
         div."facture-form" {
             div."form-row form-group" {
@@ -952,7 +952,7 @@ fn facture_form(facture: &FactureView) -> Markup {
     }
 }
 
-fn the_items(page_data: &PageFactureItemsData) -> Markup {
+fn the_items(page_data: &PageFactureItemsData) -> Html {
     let facture_id = page_data.facture_data.facture_info.facture.id;
     let has_event = page_data.facture_data.facture_info.event.is_some();
     let box_content = html! {
@@ -992,7 +992,7 @@ fn the_items(page_data: &PageFactureItemsData) -> Markup {
                                             }
                                             button."close" aria-label="Close" data-dismiss="modal" type="button" {
                                                 span aria-hidden="true" {
-                                                    (PreEscaped("&times;"))
+                                                    (Html::from_already_escaped_const("&times;"))
                                                 }
                                             }
                                         }
@@ -1018,7 +1018,7 @@ fn the_items(page_data: &PageFactureItemsData) -> Markup {
     }
 }
 
-fn list_factures(factures: Vec<FactureDashboardData>) -> Markup {
+fn list_factures(factures: Vec<FactureDashboardData>) -> Html {
     html! {
         main role="main" {
             div."container-fluid" {
@@ -1162,7 +1162,7 @@ fn list_factures(factures: Vec<FactureDashboardData>) -> Markup {
                             }
                             button."close" type="button" aria-label="Close" data-dismiss="modal" {
                                 span aria-hidden="true" {
-                                    (PreEscaped("&times;"))
+                                    (Html::from_already_escaped_const("&times;"))
                                 }
                             }
                         }
@@ -1197,8 +1197,8 @@ fn facture_item_form(
     value: &FactureItemType,
     form_config: &FactureItemFormConfig,
     is_update: bool,
-) -> Markup {
-    fn quantity(q: i64) -> Markup {
+) -> Html {
+    fn quantity(q: i64) -> Html {
         html! {
             div."form-row form-group" {
                 div."col-12" {
@@ -1211,7 +1211,7 @@ fn facture_item_form(
         }
     }
 
-    fn price(p: &Option<i64>) -> Markup {
+    fn price(p: &Option<i64>) -> Html {
         html! {
             div."form-row form-group" {
                 div."col-12" {
@@ -1221,7 +1221,7 @@ fn facture_item_form(
         }
     }
 
-    fn notes(notes: &Option<String>, note_templates: &Vec<NoteTemplate>) -> Markup {
+    fn notes(notes: &Option<String>, note_templates: &Vec<NoteTemplate>) -> Html {
         html! {
             div."form-row form-group" {
                 div."col-12" {
@@ -1262,7 +1262,7 @@ fn facture_item_form(
         }
     }
 
-    fn set_client_btn(client_name: &str) -> Markup {
+    fn set_client_btn(client_name: &str) -> Html {
         html! {
             button."btn btn-sm btn-primary set-client-name" type="button" data-name=(client_name) {
                 "Utiliser " (client_name)
@@ -1500,7 +1500,7 @@ fn facture_item_form(
     }
 }
 
-fn status_history_table(state: &StateView) -> Markup {
+fn status_history_table(state: &StateView) -> Html {
     let count = state.previous_states.len();
     html! {
         table."table table-hover table-borderless" {
@@ -1525,7 +1525,7 @@ fn state_modal(
     facture_item_id: i64,
     state: &StateView,
     seamstresses: &Vec<String>,
-) -> Markup {
+) -> Html {
     let update_url = format!(
         "/factures/{}/items/{}/update-state",
         facture_id, facture_item_id
@@ -1547,7 +1547,7 @@ fn state_modal(
                             }
                             button."close" type="button" data-dismiss="modal" aria-label="Close" {
                                 span aria-hidden="true" {
-                                    (PreEscaped("&times;"))
+                                    (Html::from_already_escaped_const("&times;"))
                                 }
                             }
                         }
@@ -1604,7 +1604,7 @@ fn state_modal(
     }
 }
 
-fn the_item(page_data: PageOneFactureItemData) -> Markup {
+fn the_item(page_data: PageOneFactureItemData) -> Html {
     let facture_id = page_data.facture.id;
     let facture_item_id = page_data.item.item.id;
     let is_update = true;
@@ -1660,7 +1660,7 @@ fn the_item(page_data: PageOneFactureItemData) -> Markup {
     }
 }
 
-fn make_client_table_action_col(facture_type: &str) -> impl Fn(&ClientView) -> Markup {
+fn make_client_table_action_col(facture_type: &str) -> impl Fn(&ClientView) -> Html {
     move |client| {
         html! {
             form action="/factures/new/select-client" method="POST" {
@@ -1674,7 +1674,7 @@ fn make_client_table_action_col(facture_type: &str) -> impl Fn(&ClientView) -> M
     }
 }
 
-fn new_facture_the_client(facture_type: &str, clients: Vec<ClientView>) -> Markup {
+fn new_facture_the_client(facture_type: &str, clients: Vec<ClientView>) -> Html {
     let action_col = make_client_table_action_col(facture_type);
     let url = format!("/factures/new/new-client?facture-type={}", facture_type);
     html! {
@@ -1716,7 +1716,7 @@ fn new_facture_the_client(facture_type: &str, clients: Vec<ClientView>) -> Marku
     }
 }
 
-fn new_facture_new_client(client_form: Markup, fuzzy_search: Markup) -> Markup {
+fn new_facture_new_client(client_form: Html, fuzzy_search: Html) -> Html {
     html! {
         main role="main" {
             div."container-fluid mt-1" {
@@ -1733,7 +1733,7 @@ fn new_facture_new_client(client_form: Markup, fuzzy_search: Markup) -> Markup {
     }
 }
 
-fn make_event_table_action_col(url: &str) -> impl Fn(&EventView) -> Markup {
+fn make_event_table_action_col(url: &str) -> impl Fn(&EventView) -> Html {
     move |event| {
         html! {
             form action=(url) method="POST" {
@@ -1746,7 +1746,7 @@ fn make_event_table_action_col(url: &str) -> impl Fn(&EventView) -> Markup {
     }
 }
 
-fn new_facture_the_event(facture_id: i64, events: Vec<EventView>) -> Markup {
+fn new_facture_the_event(facture_id: i64, events: Vec<EventView>) -> Html {
     let items_url = format!("/factures/{}/items", facture_id);
     let select_event_url = format!("/factures/{}/select-event", facture_id);
     let action_col = make_event_table_action_col(&select_event_url);
@@ -1795,7 +1795,7 @@ fn new_facture_the_event(facture_id: i64, events: Vec<EventView>) -> Markup {
     }
 }
 
-fn new_facture_new_event(event_form: Markup) -> Markup {
+fn new_facture_new_event(event_form: Html) -> Html {
     html! {
         main role="main" {
             div."container-fluid mt-1" {
@@ -1809,7 +1809,7 @@ fn new_facture_new_event(event_form: Markup) -> Markup {
     }
 }
 
-fn select_item(facture_id: i64, products: Vec<ProductInfo>) -> Markup {
+fn select_item(facture_id: i64, products: Vec<ProductInfo>) -> Html {
     let add_product_url = format!("/factures/{}/add-product", facture_id);
     let add_item_form_url = format!("/factures/{}/add-item", facture_id);
     html! {
@@ -1913,7 +1913,7 @@ fn select_item(facture_id: i64, products: Vec<ProductInfo>) -> Markup {
     }
 }
 
-fn add_item(page_data: PageAddOneFactureItemData) -> Markup {
+fn add_item(page_data: PageAddOneFactureItemData) -> Html {
     let facture_id = page_data.facture_info.facture.id;
     let items_url = format!("/factures/{}/items", facture_id);
     let is_update = false;
@@ -1955,7 +1955,7 @@ fn transaction_form_fields(
     transaction: &MaybeTransaction,
     explicit_amount: Option<&PreCalculatedPayment>,
     balance: i64,
-) -> Markup {
+) -> Html {
     let id = match transaction {
         TheTransaction::Payment(x) => x
             .as_ref()
@@ -2055,7 +2055,7 @@ fn transaction_form_modal(
     url: &str,
     transaction: &Transaction,
     facture_info: &FactureInfo,
-) -> Markup {
+) -> Html {
     let pre_calculated_payment = match transaction {
         TheTransaction::Payment(_) => Some(initial_payment_amount(facture_info)),
         TheTransaction::Refund(_) => None,
@@ -2072,7 +2072,7 @@ fn transaction_form_modal(
                 }
                 button."close" data-dismiss="modal" type="button" aria-label="Close" {
                     span aria-hidden="true" {
-                        (PreEscaped("&times;"))
+                        (Html::from_already_escaped_const("&times;"))
                     }
                 }
             }
@@ -2095,15 +2095,15 @@ fn table_transaction(
     facture_info: &FactureInfo,
     payments: &Vec<PaymentView>,
     refunds: &Vec<RefundView>,
-) -> (Markup, Vec<Markup>) {
+) -> (Html, Vec<Html>) {
     let mut scripts = vec![];
     fn action_col(
-        scripts: &mut Vec<Markup>,
+        scripts: &mut Vec<Html>,
         transaction: Transaction,
         facture_info: &FactureInfo,
-    ) -> Markup {
+    ) -> Html {
         if transaction.is_payment() {
-            scripts.push(jquery_ready(PreEscaped(format!(
+            scripts.push(jquery_ready(Html::from_already_escaped(format!(
                 "setupTransactionValidation(\"{}\")",
                 transaction.id()
             ))));
@@ -2243,7 +2243,7 @@ fn list_transactions(page_data: PageTransactionsData) -> TransactionPage {
     );
 
     scripts.insert(0, payment_form_script());
-    scripts.push(jquery_ready(PreEscaped(format!(
+    scripts.push(jquery_ready(Html::from_already_escaped(format!(
         "setupTransactionValidation(\"{}\")",
         "new"
     ))));
@@ -2312,7 +2312,7 @@ fn list_transactions(page_data: PageTransactionsData) -> TransactionPage {
     TransactionPage { body, javascript }
 }
 
-fn add_product(facture_id: i64, product_types: &Vec<ProductTypeView>) -> Markup {
+fn add_product(facture_id: i64, product_types: &Vec<ProductTypeView>) -> Html {
     let url = format!("/factures/{}/add-product", facture_id);
     html! {
         main role="main" {
@@ -2364,7 +2364,7 @@ fn add_product(facture_id: i64, product_types: &Vec<ProductTypeView>) -> Markup 
 
 // pages
 
-fn page(title: &str, body: Markup) -> Markup {
+fn page(title: &str, body: Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="fr" {
@@ -2378,7 +2378,7 @@ fn page(title: &str, body: Markup) -> Markup {
     }
 }
 
-pub fn page_factures(factures: Vec<FactureDashboardData>) -> Markup {
+pub fn page_factures(factures: Vec<FactureDashboardData>) -> Html {
     let body = html! {
         (navbar(MenuConstants::Factures))
         (list_factures(factures))
@@ -2388,7 +2388,7 @@ pub fn page_factures(factures: Vec<FactureDashboardData>) -> Markup {
     page("Factures", body)
 }
 
-pub fn page_facture_items(page_data: PageFactureItemsData) -> Markup {
+pub fn page_facture_items(page_data: PageFactureItemsData) -> Html {
     let body = html! {
         (navbar(MenuConstants::Factures))
         (the_items(&page_data))
@@ -2398,7 +2398,7 @@ pub fn page_facture_items(page_data: PageFactureItemsData) -> Markup {
     page("Items de la facture", body)
 }
 
-pub fn page_one_facture_item(page_data: PageOneFactureItemData) -> Markup {
+pub fn page_one_facture_item(page_data: PageOneFactureItemData) -> Html {
     let body = html! {
         (navbar(MenuConstants::Factures))
         (the_item(page_data))
@@ -2408,7 +2408,7 @@ pub fn page_one_facture_item(page_data: PageOneFactureItemData) -> Markup {
     page("Item de facture", body)
 }
 
-pub fn page_new_facture_the_client(facture_type: Option<&str>, clients: Vec<ClientView>) -> Markup {
+pub fn page_new_facture_the_client(facture_type: Option<&str>, clients: Vec<ClientView>) -> Html {
     let facture_type = facture_type.unwrap_or("Product");
     let body = html! {
         (navbar(MenuConstants::Factures))
@@ -2419,7 +2419,7 @@ pub fn page_new_facture_the_client(facture_type: Option<&str>, clients: Vec<Clie
     page("Sélectionner un client", body)
 }
 
-pub fn page_new_facture_new_client(facture_type: Option<&str>, clients: Vec<ClientView>) -> Markup {
+pub fn page_new_facture_new_client(facture_type: Option<&str>, clients: Vec<ClientView>) -> Html {
     let facture_type = facture_type.unwrap_or("Product");
     let url = format!("/factures/new/new-client?facture-type={}", facture_type);
     let client_form = new_client_form(url.as_ref(), None);
@@ -2435,7 +2435,7 @@ pub fn page_new_facture_new_client(facture_type: Option<&str>, clients: Vec<Clie
     page("Nouveau client", body)
 }
 
-pub fn page_new_facture_the_event(facture_id: i64, events: Vec<EventView>) -> Markup {
+pub fn page_new_facture_the_event(facture_id: i64, events: Vec<EventView>) -> Html {
     let body = html! {
         (navbar(MenuConstants::Factures))
         (new_facture_the_event(facture_id, events))
@@ -2445,7 +2445,7 @@ pub fn page_new_facture_the_event(facture_id: i64, events: Vec<EventView>) -> Ma
     page("Sélectionner un événement", body)
 }
 
-pub fn page_new_facture_new_event(facture_id: i64, event_types: Vec<String>) -> Markup {
+pub fn page_new_facture_new_event(facture_id: i64, event_types: Vec<String>) -> Html {
     let url = format!("/factures/{}/new-event", facture_id);
     let event_form = new_event_form(url.as_ref(), None, &event_types);
 
@@ -2457,7 +2457,7 @@ pub fn page_new_facture_new_event(facture_id: i64, event_types: Vec<String>) -> 
     };
     page("Nouvel événement", body)
 }
-pub fn page_select_item(facture_id: i64, products: Vec<ProductInfo>) -> Markup {
+pub fn page_select_item(facture_id: i64, products: Vec<ProductInfo>) -> Html {
     let body = html! {
         (navbar(MenuConstants::Factures))
         (select_item(facture_id, products))
@@ -2467,7 +2467,7 @@ pub fn page_select_item(facture_id: i64, products: Vec<ProductInfo>) -> Markup {
     page("Ajouter un item", body)
 }
 
-pub fn page_add_item(page_data: PageAddOneFactureItemData) -> Markup {
+pub fn page_add_item(page_data: PageAddOneFactureItemData) -> Html {
     let body = html! {
         (navbar(MenuConstants::Factures))
         (add_item(page_data))
@@ -2477,7 +2477,7 @@ pub fn page_add_item(page_data: PageAddOneFactureItemData) -> Markup {
     page("Item de facture", body)
 }
 
-pub fn page_transactions(page_data: PageTransactionsData) -> Markup {
+pub fn page_transactions(page_data: PageTransactionsData) -> Html {
     let content = list_transactions(page_data);
     let body = html! {
         (navbar(MenuConstants::Factures))
@@ -2489,7 +2489,7 @@ pub fn page_transactions(page_data: PageTransactionsData) -> Markup {
     page("Item de facture", body)
 }
 
-pub fn page_add_product(page_data: PageAddProduct) -> Markup {
+pub fn page_add_product(page_data: PageAddProduct) -> Html {
     let body = html! {
         (navbar(MenuConstants::Factures))
         (add_product(page_data.facture_info.facture.id, &page_data.product_types))
@@ -2498,8 +2498,8 @@ pub fn page_add_product(page_data: PageAddProduct) -> Markup {
     page("Ajouter un produit", body)
 }
 
-pub fn page_print(page_data: PagePrintData) -> Markup {
-    fn print_total(facture_data: &PagePrintData) -> Markup {
+pub fn page_print(page_data: PagePrintData) -> Html {
+    fn print_total(facture_data: &PagePrintData) -> Html {
         html! {
             table."table" {
                 tbody {
@@ -2595,7 +2595,7 @@ pub fn page_print(page_data: PagePrintData) -> Markup {
             }
         }
     }
-    fn display_notes(note: &str) -> Markup {
+    fn display_notes(note: &str) -> Html {
         let notes: Vec<&str> = note.split("\n").collect();
         html! {
             @for n in notes {
@@ -2603,7 +2603,7 @@ pub fn page_print(page_data: PagePrintData) -> Markup {
             }
         }
     }
-    fn list_the_items_row(entry: &FactureItemInfo) -> Markup {
+    fn list_the_items_row(entry: &FactureItemInfo) -> Html {
         match &entry.item.value {
             FactureItemValue::FactureItemProduct(value) => {
                 html! {
@@ -2711,7 +2711,7 @@ pub fn page_print(page_data: PagePrintData) -> Markup {
             },
         }
     }
-    fn list_the_items(facture_data: &PagePrintData) -> Markup {
+    fn list_the_items(facture_data: &PagePrintData) -> Html {
         let default = String::from("Product");
         let facture_type = facture_data
             .facture_info
@@ -2815,7 +2815,7 @@ pub fn page_print(page_data: PagePrintData) -> Markup {
                 (bootstrap_css())
                 link href="https://fonts.googleapis.com/css?family=Lobster" rel="stylesheet";
                 style {
-                    (PreEscaped(
+                    (Html::from_already_escaped_const(
                     "body {
                         font-size: 0.75rem;
                     }
@@ -3015,7 +3015,7 @@ pub fn page_print(page_data: PagePrintData) -> Markup {
                 }
             }
             script type="text/javascript" {
-                (PreEscaped(r#"
+                (Html::from_already_escaped_const(r#"
                     window.onload = function() {
                         if (parent && parent.iframeLoaded) {
                             parent.iframeLoaded();

@@ -7,7 +7,7 @@ use axum::{
 };
 use google_cloud_auth::signer::Signer;
 use google_cloud_storage::client::Storage;
-use maud::Markup;
+use maud::Html;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -51,7 +51,7 @@ use crate::server::{
     templates::factures,
 };
 
-async fn list_factures(State(pool): State<SqlitePool>) -> Result<Markup, AppError> {
+async fn list_factures(State(pool): State<SqlitePool>) -> Result<Html, AppError> {
     let factures_data = select_all(&pool).await?;
     let rendered = factures::page_factures(factures_data);
 
@@ -61,7 +61,7 @@ async fn list_factures(State(pool): State<SqlitePool>) -> Result<Markup, AppErro
 async fn facture_items(
     State(pool): State<SqlitePool>,
     Path(facture_id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let facture_items_data = select_one(&pool, facture_id).await?;
     let rendered = factures::page_facture_items(facture_items_data);
 
@@ -71,7 +71,7 @@ async fn facture_items(
 async fn the_facture_item(
     State(pool): State<SqlitePool>,
     Path((facture_id, facture_item_id)): Path<(i64, i64)>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let facture_item_data = select_one_facture_item(&pool, facture_id, facture_item_id).await?;
     let rendered = factures::page_one_facture_item(facture_item_data);
 
@@ -87,7 +87,7 @@ struct FactureTypeQuery {
 async fn new_facture_new_client(
     State(pool): State<SqlitePool>,
     facture_type: Query<FactureTypeQuery>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let clients = clients::select_all(&pool).await?;
     let clients = clients.into_iter().map(ClientView::from).collect();
     let rendered =
@@ -98,7 +98,7 @@ async fn new_facture_new_client(
 async fn new_facture_the_client(
     State(pool): State<SqlitePool>,
     facture_type: Query<FactureTypeQuery>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let clients = clients::select_all(&pool).await?;
     let clients = clients.into_iter().map(ClientView::from).collect();
     let rendered =
@@ -109,7 +109,7 @@ async fn new_facture_the_client(
 async fn new_facture_the_event(
     State(pool): State<SqlitePool>,
     Path(facture_id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     select_one(&pool, facture_id).await?; // ensure the facture exists
 
     let events = events::select_all(&pool).await?;
@@ -121,7 +121,7 @@ async fn new_facture_the_event(
 async fn new_facture_new_event(
     State(pool): State<SqlitePool>,
     Path(facture_id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     select_one(&pool, facture_id).await?; // ensure the facture exists
     let event_types = load_event_types(&pool).await?;
     let rendered = factures::page_new_facture_new_event(facture_id, event_types);
@@ -131,7 +131,7 @@ async fn new_facture_new_event(
 async fn select_item(
     State(pool): State<SqlitePool>,
     Path(facture_id): Path<i64>,
-) -> Result<RedirectOr<Markup>, AppError> {
+) -> Result<RedirectOr<Html>, AppError> {
     let result = load_products_to_add(&pool, facture_id).await?;
     match result {
         Ok(products) => {
@@ -148,7 +148,7 @@ async fn select_item(
 async fn add_item(
     State(pool): State<SqlitePool>,
     Path((facture_id, product_id)): Path<(i64, i64)>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let facture_item_data = blank_facture_item(&pool, facture_id, product_id).await?;
     let rendered = factures::page_add_item(facture_item_data);
 
@@ -158,7 +158,7 @@ async fn add_item(
 async fn transactions(
     State(pool): State<SqlitePool>,
     Path(facture_id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let transactions_data = select_transactions(&pool, facture_id).await?;
     let rendered = factures::page_transactions(transactions_data);
 
@@ -168,7 +168,7 @@ async fn transactions(
 async fn add_product(
     State(pool): State<SqlitePool>,
     Path(facture_id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let page_data = load_add_product_data(&pool, facture_id).await?;
     let rendered = factures::page_add_product(page_data);
     Ok(rendered)
@@ -177,7 +177,7 @@ async fn add_product(
 async fn print(
     State(pool): State<SqlitePool>,
     Path(facture_id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let page_data = load_print_data(&pool, facture_id).await?;
     let rendered = factures::page_print(page_data);
     Ok(rendered)

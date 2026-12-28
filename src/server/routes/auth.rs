@@ -12,7 +12,7 @@ use axum_extra::extract::{
     PrivateCookieJar,
     cookie::{Cookie, SameSite},
 };
-use maud::Markup;
+use maud::Html;
 use oauth2::{
     AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken, PkceCodeChallenge,
     PkceCodeVerifier, RedirectUrl, RevocationUrl, Scope, TokenResponse, TokenUrl,
@@ -70,7 +70,7 @@ fn make_auth_cookie<'a>(
     cookie
 }
 
-async fn sign_in(Query(params): Query<HashMap<String, String>>) -> Result<Markup, AppError> {
+async fn sign_in(Query(params): Query<HashMap<String, String>>) -> Result<Html, AppError> {
     let return_url = safe_return_url(params.get(RETURN_URL_PARAM).map(String::as_str));
     Ok(page_signin(&signin_url(return_url)))
 }

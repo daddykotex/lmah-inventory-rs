@@ -1,7 +1,7 @@
 use anyhow::Result;
 use axum::body::Bytes;
 use futures_core::Stream;
-use maud::Markup;
+use maud::Html;
 use reqwest::Client;
 use reqwest::Result as RequestResult;
 use std::collections::HashMap;
@@ -9,7 +9,7 @@ use std::collections::HashMap;
 pub async fn print_to_pdf(
     client: &Client,
     api_key: &str,
-    html: Markup,
+    html: Html,
 ) -> Result<impl Stream<Item = RequestResult<Bytes>> + use<>> {
     let html_rendered = html.into_string();
     let payload = HashMap::from([

@@ -1,10 +1,10 @@
-use maud::{Markup, PreEscaped, html};
+use maud::{Html, html};
 
 use crate::server::utils::money::format_cents;
 
 const BOOTSTRAP_VERSION: &str = "4.4.1";
 
-pub fn price_input(id: &str, label: &str, value: &Option<i64>, required: bool) -> Markup {
+pub fn price_input(id: &str, label: &str, value: &Option<i64>, required: bool) -> Html {
     let required = if required { Some(true) } else { None };
     let display = value.map(format_cents);
     html! {
@@ -42,7 +42,7 @@ pub fn ask_transition(value: &str) -> String {
     }
 }
 
-pub fn bootstrap_css() -> Markup {
+pub fn bootstrap_css() -> Html {
     let url = format!(
         "https://stackpath.bootstrapcdn.com/bootstrap/{}/css/bootstrap.min.css",
         BOOTSTRAP_VERSION
@@ -52,7 +52,7 @@ pub fn bootstrap_css() -> Markup {
     }
 }
 
-fn bootstrap_js() -> Markup {
+fn bootstrap_js() -> Html {
     let url = format!(
         "https://stackpath.bootstrapcdn.com/bootstrap/{}/js/bootstrap.min.js",
         BOOTSTRAP_VERSION
@@ -62,7 +62,7 @@ fn bootstrap_js() -> Markup {
     }
 }
 
-pub fn sidebar_info_box(title: &str, subtitle: Option<&str>, content: Markup) -> Markup {
+pub fn sidebar_info_box(title: &str, subtitle: Option<&str>, content: Html) -> Html {
     html! {
         div."card" {
             div."card-body" {
@@ -81,7 +81,7 @@ pub fn sidebar_info_box(title: &str, subtitle: Option<&str>, content: Markup) ->
         }
     }
 }
-pub fn jquery_ready(content: Markup) -> Markup {
+pub fn jquery_ready(content: Html) -> Html {
     let script = format!(
         r#"
             $(document).ready(function() {{
@@ -92,7 +92,7 @@ pub fn jquery_ready(content: Markup) -> Markup {
     );
     html! {
         script type="text/javascript" {
-            (PreEscaped(script))
+            (Html::from_already_escaped(script))
         }
     }
 }
@@ -102,7 +102,7 @@ pub fn find_table_with(
     input_id: &str,
     search_fn: &str,
     clear_selector: Option<&str>,
-) -> Markup {
+) -> Html {
     let selector_arg = match clear_selector {
         Some(selector) => format!("'{}'", selector),
         None => String::from("null"),
@@ -117,12 +117,12 @@ pub fn find_table_with(
     );
     html! {
         script type="text/javascript" {
-            (PreEscaped(search_script))
+            (Html::from_already_escaped(search_script))
         }
     }
 }
 
-pub fn state(value: u8, label: Option<&str>, span_class: Option<&str>) -> Markup {
+pub fn state(value: u8, label: Option<&str>, span_class: Option<&str>) -> Html {
     let color = match value {
         1 => "red",
         2 => "orange",
@@ -160,7 +160,7 @@ pub fn find_table(
     input_id: &str,
     table_selector: &str,
     clear_selector: Option<&str>,
-) -> Markup {
+) -> Html {
     let selector_arg = match clear_selector {
         Some(selector) => format!("'{}'", selector),
         None => String::from("null"),
@@ -180,12 +180,12 @@ pub fn find_table(
     );
     html! {
         script type="text/javascript" {
-            (PreEscaped(search_script))
+            (Html::from_already_escaped(search_script))
         }
     }
 }
 
-fn spinner() -> Markup {
+fn spinner() -> Html {
     html! {
         div id="loading-overlay" {
             div."loading-overlay-image" {
@@ -205,7 +205,7 @@ fn spinner() -> Markup {
         }
     }
 }
-pub fn old_version_banner(extra_class: &str) -> Markup {
+pub fn old_version_banner(extra_class: &str) -> Html {
     let class = format!(
         "old-version-banner bg-success text-white text-center py-1 small {}",
         extra_class
@@ -213,7 +213,7 @@ pub fn old_version_banner(extra_class: &str) -> Markup {
     html! {
         div class=(class) {
             "L'ancienne version de l'application est toujours disponible"
-            (PreEscaped("&nbsp;:"))
+            (Html::from_already_escaped_const("&nbsp;:"))
             " "
             a."font-weight-bold text-white" href="https://appv1.lamarieealhonneur.com" {
                 "appv1.lamarieealhonneur.com"
@@ -232,7 +232,7 @@ pub enum MenuConstants {
     Products,
 }
 
-pub fn navbar_item(is_active: bool, url: &str, label: &str) -> Markup {
+pub fn navbar_item(is_active: bool, url: &str, label: &str) -> Html {
     let class = format!("nav-item {}", if is_active { "active" } else { "" });
     html! {
         li class=(class) {
@@ -247,7 +247,7 @@ pub fn is_admin(current_menu: &MenuConstants) -> bool {
     return *current_menu == MenuConstants::Products || *current_menu == MenuConstants::Admin;
 }
 
-pub fn navbar(current_menu: MenuConstants) -> Markup {
+pub fn navbar(current_menu: MenuConstants) -> Html {
     html! {
         nav."navbar navbar-expand-md navbar-dark bg-dark" {
             a."navbar-brand" href="/" {
@@ -288,7 +288,7 @@ pub fn navbar(current_menu: MenuConstants) -> Markup {
                         "L'action s'est terminé avec succès."
                         button."close" data-dismiss="alert" aria-label="Close" type="button" {
                             span aria-hidden="true" {
-                                (PreEscaped("&times;"))
+                                (Html::from_already_escaped_const("&times;"))
                             }
                         }
                     }
@@ -302,14 +302,14 @@ pub fn navbar(current_menu: MenuConstants) -> Markup {
                         span id="error-msg" {}
                         button."close" aria-label="Close" data-dismiss="alert" type="button" {
                             span aria-hidden="true" {
-                                (PreEscaped("&times;"))
+                                (Html::from_already_escaped_const("&times;"))
                             }
                         }
                     }
                 }
             }
             script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 var urlParams = new URLSearchParams(window.location.search);
                 var successParam = urlParams.get('success');
                 if (successParam) {
@@ -333,7 +333,7 @@ pub fn navbar(current_menu: MenuConstants) -> Markup {
     }
 }
 
-pub fn head(title: &str) -> Markup {
+pub fn head(title: &str) -> Html {
     html! {
         head {
             meta charset="utf-8";
@@ -371,10 +371,10 @@ pub fn head(title: &str) -> Markup {
     }
 }
 
-pub fn generate_print_js() -> Markup {
+pub fn generate_print_js() -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 $('.generate-print').click(function (e) {
                     var factureId = $(e.target).data().factureId;
                     var waitingWindow = window.open("/wait", `waiting-${factureId}`, 'width=300,height=300');
@@ -392,7 +392,7 @@ pub fn generate_print_js() -> Markup {
     }
 }
 
-pub fn footer() -> Markup {
+pub fn footer() -> Html {
     html! {
         script src="https://code.jquery.com/jquery-3.4.1.min.js" crossorigin="anonymous" integrity="sha384-vk5WoKIaW/vJyUAd9n/wmopsmNhiy+L2Z+SBxGYnUkunIxVxAv/UtMOhba/xskxh" {}
         script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.0/dist/umd/popper.min.js" integrity="sha384-Q6E9RHvbIyZFJoft+2mJbHaEWldlvI9IOYy5n3zV9zzTtmI3UksdQRVvoxMfooAo" crossorigin="anonymous" {}
@@ -401,7 +401,7 @@ pub fn footer() -> Markup {
         script type="text/javascript" crossorigin="anonymous" integrity="sha384-QnFIXbEfAgO7z63b/aNzTSdSNLoNiNX/mk/Ok+NpUNMnvriWLo5cOtB0OUCAdKNu" src="https://cdnjs.cloudflare.com/ajax/libs/jquery.tablesorter/2.31.1/js/jquery.tablesorter.min.js" {}
         script type="text/javascript" src="/static/js/jquery-datepicker-fr.min.js" integrity="sha384-0l985W/1tDeBvpfVBzP0SeRoEpBScevfjJoBE5vKLb1/5TKQlDAks0Mj03AnIhAJ" {}
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
             $(document).ready(function() {
                 $('.date-picker').each(function (i, e) {
                 var minDate = $(e).attr("data-min-date") === "true" ? new Date() : undefined;
@@ -414,7 +414,7 @@ pub fn footer() -> Markup {
             "#))
         }
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 function setupSearch(searchFn, containerId, inputId, clearSelector) {
                     function setClass(inputLength) {
                         if (inputLength > 0) {
@@ -446,10 +446,10 @@ pub fn footer() -> Markup {
     }
 }
 
-pub fn custom_form_validation() -> Markup {
+pub fn custom_form_validation() -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 function customFormValidation($form) {
                     var form = $form[0];
                     $form.submit(function(event) {

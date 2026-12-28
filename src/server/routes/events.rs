@@ -4,7 +4,7 @@ use axum::{
     response::Redirect,
     routing::{get, post},
 };
-use maud::Markup;
+use maud::Html;
 use sqlx::SqlitePool;
 
 use crate::server::{
@@ -20,7 +20,7 @@ use crate::server::{
     templates::events,
 };
 
-async fn list_events(State(pool): State<SqlitePool>) -> Result<Markup, AppError> {
+async fn list_events(State(pool): State<SqlitePool>) -> Result<Html, AppError> {
     let events = select_all(&pool).await?;
     let event_views = events.into_iter().map(EventView::from).collect();
     let rendered = events::page_events(event_views);
@@ -28,7 +28,7 @@ async fn list_events(State(pool): State<SqlitePool>) -> Result<Markup, AppError>
     Ok(rendered)
 }
 
-async fn new_event(State(pool): State<SqlitePool>) -> Result<Markup, AppError> {
+async fn new_event(State(pool): State<SqlitePool>) -> Result<Html, AppError> {
     let event_types = load_event_types(&pool).await?;
     Ok(events::page_new_event(event_types))
 }
@@ -36,7 +36,7 @@ async fn new_event(State(pool): State<SqlitePool>) -> Result<Markup, AppError> {
 async fn one_event(
     State(pool): State<SqlitePool>,
     Path(event_id): Path<i64>,
-) -> Result<Markup, AppError> {
+) -> Result<Html, AppError> {
     let page_data = load_one_event(&pool, event_id).await?;
     Ok(events::page_one_event(
         page_data.event,

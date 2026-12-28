@@ -1,4 +1,4 @@
-use maud::{DOCTYPE, Markup, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 
 use crate::server::{
     models::{FactureAndClient, events::EventView},
@@ -10,10 +10,10 @@ fn find_events(
     input_id: &str,
     table_selector: &str,
     clear_selector: Option<&str>,
-) -> Markup {
+) -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 $(document).ready(function(){
                     $("table.find-event").tablesorter({
                         theme : "bootstrap",
@@ -26,7 +26,7 @@ fn find_events(
     }
 }
 
-fn action_col(event: &EventView) -> Markup {
+fn action_col(event: &EventView) -> Html {
     let url = format!("/events/{}", event.id);
     html! {
         a."btn btn-sm btn-primary" href=(url) {
@@ -35,9 +35,9 @@ fn action_col(event: &EventView) -> Markup {
     }
 }
 
-pub fn events_table<F>(events: Vec<EventView>, action_col_f: F) -> Markup
+pub fn events_table<F>(events: Vec<EventView>, action_col_f: F) -> Html
 where
-    F: Fn(&EventView) -> Markup,
+    F: Fn(&EventView) -> Html,
 {
     html! {
         table."table table-sm find-event" {
@@ -80,8 +80,8 @@ where
 }
 
 pub struct EventFormMarkup {
-    pub body: Markup,
-    pub javascript: Markup,
+    pub body: Html,
+    pub javascript: Html,
 }
 
 pub fn new_event_form(
@@ -139,7 +139,7 @@ pub fn new_event_form(
     EventFormMarkup { body, javascript }
 }
 
-fn related_factures(items: Vec<FactureAndClient>) -> Markup {
+fn related_factures(items: Vec<FactureAndClient>) -> Html {
     html! {
         @if items.is_empty() {
             p { "Aucune factures liées" }
@@ -192,7 +192,7 @@ fn related_factures(items: Vec<FactureAndClient>) -> Markup {
     }
 }
 
-fn new_event(form: Markup, related_factures: Markup) -> Markup {
+fn new_event(form: Html, related_factures: Html) -> Html {
     html! {
         main role="main" {
             div."container-fluid" {
@@ -219,7 +219,7 @@ fn new_event(form: Markup, related_factures: Markup) -> Markup {
     }
 }
 
-fn list_events(events: Vec<EventView>) -> Markup {
+fn list_events(events: Vec<EventView>) -> Html {
     html! {
         main role="main" {
             div."container-fluid" {
@@ -250,7 +250,7 @@ fn list_events(events: Vec<EventView>) -> Markup {
     }
 }
 
-fn page(title: &str, body: Markup) -> Markup {
+fn page(title: &str, body: Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="fr" {
@@ -264,7 +264,7 @@ fn page(title: &str, body: Markup) -> Markup {
     }
 }
 
-pub fn page_events(events: Vec<EventView>) -> Markup {
+pub fn page_events(events: Vec<EventView>) -> Html {
     let body = html! {
         (navbar(MenuConstants::Evenements))
         (list_events(events))
@@ -278,7 +278,7 @@ pub fn page_one_event(
     event: EventView,
     event_types: Vec<String>,
     factures: Vec<FactureAndClient>,
-) -> Markup {
+) -> Html {
     let update_url = format!("/events/{}/update", event.id);
     let EventFormMarkup {
         body: form_body,
@@ -297,7 +297,7 @@ pub fn page_one_event(
     page(&title, body)
 }
 
-pub fn page_new_event(event_types: Vec<String>) -> Markup {
+pub fn page_new_event(event_types: Vec<String>) -> Html {
     let EventFormMarkup {
         body: form_body,
         javascript,

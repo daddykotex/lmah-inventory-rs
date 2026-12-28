@@ -1,4 +1,4 @@
-use maud::{DOCTYPE, Markup, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 
 use crate::server::{
     models::{PageAdmin, config::ExtraLargeAmounts},
@@ -6,7 +6,7 @@ use crate::server::{
 };
 
 /// `action_url`: the URL the sign-in form posts to, carrying the (encoded) return URL.
-fn signin(action_url: &str) -> Markup {
+fn signin(action_url: &str) -> Html {
     html! {
         body."text-center" {
             (old_version_banner("fixed-top"))
@@ -21,7 +21,7 @@ fn signin(action_url: &str) -> Markup {
     }
 }
 
-fn head_signin() -> Markup {
+fn head_signin() -> Html {
     html! {
         head {
             meta charset="utf-8";
@@ -62,7 +62,7 @@ fn head_signin() -> Markup {
     }
 }
 
-pub fn page_signin(action_url: &str) -> Markup {
+pub fn page_signin(action_url: &str) -> Html {
     html! {
         (DOCTYPE)
         html lang="fr" {
@@ -75,7 +75,7 @@ pub fn page_signin(action_url: &str) -> Markup {
     }
 }
 
-fn page(title: &str, content: Markup) -> Markup {
+fn page(title: &str, content: Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="fr" {
@@ -89,8 +89,8 @@ fn page(title: &str, content: Markup) -> Markup {
     }
 }
 
-pub fn page_admin(page_data: PageAdmin) -> Markup {
-    let sort_table_script = PreEscaped(
+pub fn page_admin(page_data: PageAdmin) -> Html {
+    let sort_table_script = Html::from_already_escaped_const(
         r#"
         $(document).ready(function(){
             $("table.admin-find-facture").tablesorter({
@@ -199,7 +199,7 @@ pub fn page_admin(page_data: PageAdmin) -> Markup {
     page("Administration", body)
 }
 
-pub fn page_help(event_types: Vec<String>, extra: ExtraLargeAmounts) -> Markup {
+pub fn page_help(event_types: Vec<String>, extra: ExtraLargeAmounts) -> Html {
     let version = option_env!("VERSION").unwrap_or("dev-build");
     let content = html! {
         main role="main" {
@@ -246,7 +246,7 @@ pub fn page_help(event_types: Vec<String>, extra: ExtraLargeAmounts) -> Markup {
     page("Aide", body)
 }
 
-pub fn page_wait() -> Markup {
+pub fn page_wait() -> Html {
     html! {
         (DOCTYPE)
         html lang="fr" {

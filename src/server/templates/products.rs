@@ -1,4 +1,4 @@
-use maud::{DOCTYPE, Markup, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 
 use crate::server::{
     models::products::{ProductAdminListEntry, ProductImageView, ProductView},
@@ -7,7 +7,7 @@ use crate::server::{
     utils::money::format_cents,
 };
 
-fn page(title: &str, body: Markup) -> Markup {
+fn page(title: &str, body: Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="fr" {
@@ -20,7 +20,7 @@ fn page(title: &str, body: Markup) -> Markup {
     }
 }
 
-fn shell(content: Markup, scripts: Vec<Markup>) -> Markup {
+fn shell(content: Html, scripts: Vec<Html>) -> Html {
     html! {
         (navbar(MenuConstants::Products))
         main role="main" {
@@ -35,7 +35,7 @@ fn shell(content: Markup, scripts: Vec<Markup>) -> Markup {
     }
 }
 
-pub fn page_admin_products_list(entries: Vec<ProductAdminListEntry>) -> Markup {
+pub fn page_admin_products_list(entries: Vec<ProductAdminListEntry>) -> Html {
     let body = shell(
         html! {
             div."row actions sticky-top" id="products-actions" {
@@ -113,7 +113,7 @@ fn product_form(
     selected_types: &[String],
     all_types: &[String],
     submit_label: &str,
-) -> Markup {
+) -> Html {
     html! {
         form."product-admin-form" action=(action) method="POST" {
             div."form-group" {
@@ -155,7 +155,7 @@ fn product_form(
     }
 }
 
-pub fn page_admin_product_new(all_types: Vec<String>) -> Markup {
+pub fn page_admin_product_new(all_types: Vec<String>) -> Html {
     let body = shell(
         html! {
             div."row" {
@@ -183,7 +183,7 @@ pub fn page_admin_product_edit(
     product: ProductView,
     selected_types: Vec<String>,
     all_types: Vec<String>,
-) -> Markup {
+) -> Html {
     let action = format!("/admin/products/{}", product.id);
     let images_url = format!("/admin/products/{}/images", product.id);
     let price_display = product.price.map(format_cents);
@@ -212,7 +212,7 @@ pub fn page_admin_product_edit(
     page("Produit", body)
 }
 
-fn image_card(position: &str, image: Option<&ProductImageView>) -> Markup {
+fn image_card(position: &str, image: Option<&ProductImageView>) -> Html {
     let label = match position {
         "front" => "Devant",
         "back" => "Derrière",
@@ -239,7 +239,7 @@ fn image_card(position: &str, image: Option<&ProductImageView>) -> Markup {
     }
 }
 
-pub fn page_admin_product_ordering(slug: &str, label: &str, cards: Vec<OrderingCard>) -> Markup {
+pub fn page_admin_product_ordering(slug: &str, label: &str, cards: Vec<OrderingCard>) -> Html {
     let action = format!("/admin/products/order/{slug}");
     let title = format!("Ordonner: {label}");
     let count = cards.len();
@@ -307,7 +307,7 @@ pub fn page_admin_product_ordering(slug: &str, label: &str, cards: Vec<OrderingC
                 }
             }
             style {
-                (PreEscaped(r#"
+                (Html::from_already_escaped_const(r#"
                 #ordering-grid .ordering-card-wrapper { cursor: move; }
                 #ordering-grid .ordering-card-wrapper .card { transition: box-shadow 0.15s; }
                 #ordering-grid .ordering-card-wrapper.ui-sortable-helper .card { box-shadow: 0 0 0.75rem rgba(0,0,0,0.35); }
@@ -324,10 +324,10 @@ pub fn page_admin_product_ordering(slug: &str, label: &str, cards: Vec<OrderingC
     page(&title, body)
 }
 
-fn ordering_script() -> Markup {
+fn ordering_script() -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 $(document).ready(function() {
                     $('#ordering-grid').sortable({
                         items: '> .ordering-card-wrapper',
@@ -343,7 +343,7 @@ fn ordering_script() -> Markup {
     }
 }
 
-pub fn page_admin_product_images(data: ProductImagesPage) -> Markup {
+pub fn page_admin_product_images(data: ProductImagesPage) -> Html {
     let front = data.images.iter().find(|i| i.position == "front");
     let back = data.images.iter().find(|i| i.position == "back");
     let back_url = format!("/admin/products/{}", data.product.id);

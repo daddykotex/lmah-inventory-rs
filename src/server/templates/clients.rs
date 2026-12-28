@@ -1,4 +1,4 @@
-use maud::{DOCTYPE, Markup, PreEscaped, html};
+use maud::{DOCTYPE, Html, html};
 
 use crate::server::{
     models::{clients::ClientView, factures::FactureView},
@@ -10,10 +10,10 @@ pub fn find_clients(
     input_id: &str,
     table_selector: &str,
     clear_selector: Option<&str>,
-) -> Markup {
+) -> Html {
     html! {
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 $(document).ready(function(){
                     $("table.find-client").tablesorter({
                         theme : "bootstrap",
@@ -26,7 +26,7 @@ pub fn find_clients(
     }
 }
 
-fn action_col(client: &ClientView) -> Markup {
+fn action_col(client: &ClientView) -> Html {
     let url = format!("/clients/{}", client.id);
     html! {
         a."btn btn-sm btn-primary" href=(url) {
@@ -35,9 +35,9 @@ fn action_col(client: &ClientView) -> Markup {
     }
 }
 
-pub fn clients_table<F>(clients: Vec<ClientView>, action_col_fn: F) -> Markup
+pub fn clients_table<F>(clients: Vec<ClientView>, action_col_fn: F) -> Html
 where
-    F: Fn(&ClientView) -> Markup,
+    F: Fn(&ClientView) -> Html,
 {
     html! {
         table."table table-sm find-client" {
@@ -74,8 +74,8 @@ where
 }
 
 pub struct ClientFormMarkup {
-    pub body: Markup,
-    pub javascript: Markup,
+    pub body: Html,
+    pub javascript: Html,
 }
 
 pub fn new_client_form(path: &str, maybe_client: Option<ClientView>) -> ClientFormMarkup {
@@ -162,11 +162,11 @@ pub fn new_client_form(path: &str, maybe_client: Option<ClientView>) -> ClientFo
     ClientFormMarkup { body, javascript }
 }
 
-fn client_form_helper() -> Markup {
+fn client_form_helper() -> Html {
     html! {
         script type="text/javascript" src="/static/js/jquery.maskedinput.min.js" integrity="sha384-ATbYjrywZ6+DvHhy1i703oHUPV8MJxzAiIqrZpvMnwUNpsykpgEt8W3BkMhnHe7a" {}
         script type="text/javascript" {
-            (PreEscaped(r#"
+            (Html::from_already_escaped_const(r#"
                 $(document).ready(function() {
                     $('.client-form').each(function() {
                         var form = $(this);
@@ -180,7 +180,7 @@ fn client_form_helper() -> Markup {
     }
 }
 
-fn related_factures(factures: Vec<FactureView>) -> Markup {
+fn related_factures(factures: Vec<FactureView>) -> Html {
     html! {
         @if factures.is_empty() {
             p { "Aucune factures liées" }
@@ -233,7 +233,7 @@ fn related_factures(factures: Vec<FactureView>) -> Markup {
     }
 }
 
-fn new_client(form: Markup, related_factures: Option<Markup>) -> Markup {
+fn new_client(form: Html, related_factures: Option<Html>) -> Html {
     html! {
         main role="main" {
             div."container-fluid" {
@@ -255,7 +255,7 @@ fn new_client(form: Markup, related_factures: Option<Markup>) -> Markup {
     }
 }
 
-fn list_clients(clients: Vec<ClientView>) -> Markup {
+fn list_clients(clients: Vec<ClientView>) -> Html {
     html! {
         main role="main" {
             div."container-fluid" {
@@ -297,7 +297,7 @@ fn list_clients(clients: Vec<ClientView>) -> Markup {
     }
 }
 
-fn page(title: &str, body: Markup) -> Markup {
+fn page(title: &str, body: Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="fr" {
@@ -311,7 +311,7 @@ fn page(title: &str, body: Markup) -> Markup {
     }
 }
 
-pub fn page_clients(clients: Vec<ClientView>) -> Markup {
+pub fn page_clients(clients: Vec<ClientView>) -> Html {
     let body = html! {
         (navbar(MenuConstants::Clients))
         (list_clients(clients))
@@ -321,7 +321,7 @@ pub fn page_clients(clients: Vec<ClientView>) -> Markup {
     page("Clients", body)
 }
 
-pub fn page_one_client(client: ClientView, factures: Vec<FactureView>) -> Markup {
+pub fn page_one_client(client: ClientView, factures: Vec<FactureView>) -> Html {
     let update_url = format!("/clients/{}/update", client.id);
     let ClientFormMarkup {
         body: form_body,
@@ -337,7 +337,7 @@ pub fn page_one_client(client: ClientView, factures: Vec<FactureView>) -> Markup
     page("Nouveau client", body)
 }
 
-pub fn page_new_client() -> Markup {
+pub fn page_new_client() -> Html {
     let ClientFormMarkup {
         body: form_body,
         javascript,
