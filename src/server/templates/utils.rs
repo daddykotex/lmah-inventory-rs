@@ -274,7 +274,7 @@ pub fn navbar(current_menu: MenuConstants) -> Markup {
                     }
                     li."nav-item" {
                         form method="POST" action="/signout" {
-                            button."btn btn-link nav-link" type="submit" {
+                            button."btn btn-link nav-link border-0" type="submit" {
                                 "Se déconnecter"
                             }
                         }
