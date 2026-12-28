@@ -22,7 +22,7 @@ pub async fn run(opts: SyncSiteOptions<'_>) -> Result<()> {
     println!("Output:   {}", opts.out_dir.display());
     println!();
 
-    let pool = crate::server::database::connect_to_url(&opts.db_url.to_string()).await?;
+    let pool = crate::server::database::connect_to_url(opts.db_url).await?;
 
     for (order_table, file_stem) in OUTPUTS {
         println!("→ {} → {}.json", order_table, file_stem);

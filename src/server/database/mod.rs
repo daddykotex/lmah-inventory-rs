@@ -8,7 +8,7 @@ pub mod queries;
 pub mod select;
 pub mod update;
 
-pub async fn connect_to_url(db_url: &String) -> Result<SqlitePool> {
+pub async fn connect_to_url(db_url: &str) -> Result<SqlitePool> {
     connect_to_url_with(db_url, false).await
 }
 

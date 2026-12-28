@@ -244,7 +244,7 @@ pub fn navbar_item(is_active: bool, url: &str, label: &str) -> Html {
 }
 
 pub fn is_admin(current_menu: &MenuConstants) -> bool {
-    return *current_menu == MenuConstants::Products || *current_menu == MenuConstants::Admin;
+    *current_menu == MenuConstants::Products || *current_menu == MenuConstants::Admin
 }
 
 pub fn navbar(current_menu: MenuConstants) -> Html {

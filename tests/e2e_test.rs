@@ -11,10 +11,6 @@
 //! saved under `target/e2e-screenshots/`.
 
 mod e2e;
-#[expect(
-    dead_code,
-    reason = "shared fixtures; e2e only uses make_state_with_test_mode"
-)]
 mod fixtures;
 
 use anyhow::Result;

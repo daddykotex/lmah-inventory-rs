@@ -20,7 +20,7 @@ use crate::server::{
         errors::{AppError, RedirectOnValidation},
     },
     services::products::{
-        create_admin_product, list_admin_products, load_all_product_type_names,
+        ProductImageUpload, create_admin_product, list_admin_products, load_all_product_type_names,
         load_ordering_cards, load_product_for_edit, load_product_images_page,
         ordering_table_for_slug, save_ordering, update_admin_product, upload_product_image,
     },
@@ -161,10 +161,12 @@ async fn upload_images(
         &storage,
         &bucket_name,
         id,
-        &position,
-        &filename,
-        content_type.as_deref(),
-        bytes,
+        ProductImageUpload {
+            position: &position,
+            filename: &filename,
+            content_type: content_type.as_deref(),
+            bytes,
+        },
     )
     .await?;
 

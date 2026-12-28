@@ -297,6 +297,15 @@ pub async fn load_product_images_page(pool: &SqlitePool, id: i64) -> Result<Prod
     })
 }
 
+/// An uploaded product image, as received from the form.
+pub struct ProductImageUpload<'a> {
+    /// Either `front` or `back`.
+    pub position: &'a str,
+    pub filename: &'a str,
+    pub content_type: Option<&'a str>,
+    pub bytes: Bytes,
+}
+
 /// Upload a single image at `position` for a product. Existing image at the
 /// same position (if any) is deleted from the DB.
 pub async fn upload_product_image(
@@ -304,11 +313,14 @@ pub async fn upload_product_image(
     storage: &Storage,
     bucket_name: &str,
     product_id: i64,
-    position: &str,
-    filename: &str,
-    content_type: Option<&str>,
-    bytes: Bytes,
+    upload: ProductImageUpload<'_>,
 ) -> Result<()> {
+    let ProductImageUpload {
+        position,
+        filename,
+        content_type,
+        bytes,
+    } = upload;
     let object_name = format!("products/{product_id}/{position}-{filename}");
     let byte_stream = stream::once(async move { Ok::<_, reqwest::Error>(bytes) });
     let url = Box::pin(bytes_to_public_storage(

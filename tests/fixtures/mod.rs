@@ -1,3 +1,9 @@
+//! Shared by every integration test crate; each one uses only part of it.
+#![allow(
+    dead_code,
+    reason = "each test crate uses only some of the shared fixtures"
+)]
+
 use axum::body::Bytes;
 use axum_extra::extract::cookie::Key;
 use google_cloud_auth::{

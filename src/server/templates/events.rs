@@ -293,7 +293,7 @@ pub fn page_one_event(
         (footer())
         (javascript)
     };
-    let title = format!("{} - Événements", &event.name);
+    let title = format!("{} - Événements", event.name);
     page(&title, body)
 }
 

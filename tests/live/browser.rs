@@ -212,7 +212,7 @@ pub async fn assert_page_loads_cleanly(
 
     let guard = errors
         .lock()
-        .map_err(|_| anyhow::anyhow!("errors mutex poisoned"))?;
+        .map_err(|e| anyhow::anyhow!("errors mutex poisoned: {e}"))?;
     if !guard.is_empty() {
         bail!("JS errors on {target_url}:\n{}", guard.format());
     }

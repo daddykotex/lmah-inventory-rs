@@ -104,16 +104,28 @@ pub fn page_admin_products_list(entries: Vec<ProductAdminListEntry>) -> Html {
     page("Produits", body)
 }
 
-fn product_form(
-    action: &str,
-    name: &str,
-    price_display: &Option<String>,
+/// Current values of the editable fields of a product form.
+struct ProductFormValues<'a> {
+    name: &'a str,
+    price_display: &'a Option<String>,
     visible: bool,
     liquidation: bool,
-    selected_types: &[String],
+    selected_types: &'a [String],
+}
+
+fn product_form(
+    action: &str,
+    values: ProductFormValues<'_>,
     all_types: &[String],
     submit_label: &str,
 ) -> Html {
+    let ProductFormValues {
+        name,
+        price_display,
+        visible,
+        liquidation,
+        selected_types,
+    } = values;
     html! {
         form."product-admin-form" action=(action) method="POST" {
             div."form-group" {
@@ -163,11 +175,13 @@ pub fn page_admin_product_new(all_types: Vec<String>) -> Html {
                     h4 { "Nouveau produit" }
                     (product_form(
                         "/admin/products/add-product",
-                        "",
-                        &None,
-                        true,
-                        false,
-                        &[],
+                        ProductFormValues {
+                            name: "",
+                            price_display: &None,
+                            visible: true,
+                            liquidation: false,
+                            selected_types: &[],
+                        },
                         &all_types,
                         "Créer"
                     ))
@@ -194,11 +208,13 @@ pub fn page_admin_product_edit(
                     h4 { "Produit #" (product.id) }
                     (product_form(
                         &action,
-                        &product.name,
-                        &price_display,
-                        product.visible_on_site,
-                        product.liquidation,
-                        &selected_types,
+                        ProductFormValues {
+                            name: &product.name,
+                            price_display: &price_display,
+                            visible: product.visible_on_site,
+                            liquidation: product.liquidation,
+                            selected_types: &selected_types,
+                        },
                         &all_types,
                         "Sauvegarder"
                     ))
