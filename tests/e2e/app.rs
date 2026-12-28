@@ -55,6 +55,34 @@ impl TestApp {
     }
 }
 
+impl TestApp {
+    /// Insert a client directly, for scenarios that start from an existing one.
+    pub async fn seed_client(&self, first: &str, last: &str, phone: &str) -> Result<i64> {
+        let id = sqlx::query_scalar(
+            "INSERT INTO clients (first_name, last_name, phone1) VALUES (?, ?, ?) RETURNING id",
+        )
+        .bind(first)
+        .bind(last)
+        .bind(phone)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    /// Insert an event directly. `date` is `YYYY-MM-DD`.
+    pub async fn seed_event(&self, name: &str, event_type: &str, date: &str) -> Result<i64> {
+        let id = sqlx::query_scalar(
+            "INSERT INTO events (name, event_type, date) VALUES (?, ?, ?) RETURNING id",
+        )
+        .bind(name)
+        .bind(event_type)
+        .bind(date)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(id)
+    }
+}
+
 impl Drop for TestApp {
     fn drop(&mut self) {
         self.server.abort();

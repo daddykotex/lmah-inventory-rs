@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use chromiumoxide::cdp::browser_protocol::input::InsertTextParams;
 use chromiumoxide::cdp::browser_protocol::page::CaptureScreenshotFormat;
 use chromiumoxide::cdp::js_protocol::runtime::{
     ConsoleApiCalledType, EventConsoleApiCalled, EventExceptionThrown,
@@ -122,9 +123,46 @@ impl Ui {
         })
     }
 
+    /// Click an element once it is visible and has stopped moving (e.g. a
+    /// Bootstrap modal finishing its slide-in).
     pub async fn click(&self, selector: &str) -> Result<()> {
+        self.wait_settled(selector).await?;
         self.find(selector).await?.click().await?;
         Ok(())
+    }
+
+    /// Wait until `selector` is visible, not moving, and is what a click at
+    /// its centre would actually hit (no overlay, fading date picker, etc.).
+    async fn wait_settled(&self, selector: &str) -> Result<()> {
+        let js = format!(
+            r#"(() => {{
+                const el = document.querySelector({});
+                if (!el) return null;
+                let r = el.getBoundingClientRect();
+                if (r.width === 0 || r.height === 0) return null;
+                if (r.top < 0 || r.bottom > innerHeight) {{
+                    el.scrollIntoView({{ block: "center" }});
+                    return null;
+                }}
+                const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                if (!hit || !el.contains(hit)) return null;
+                return [r.x, r.y, r.width, r.height].join(",");
+            }})()"#,
+            serde_json::to_string(selector)?
+        );
+        let start = Instant::now();
+        let mut last: Option<String> = None;
+        loop {
+            let rect = self.eval_opt_string(&js).await?;
+            if rect.is_some() && rect == last {
+                return Ok(());
+            }
+            if start.elapsed() > TIMEOUT {
+                bail!("{selector:?} never became visible, still and unobstructed");
+            }
+            last = rect;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
 
     /// Click something that navigates (a link, a submit button) and wait for
@@ -142,13 +180,100 @@ impl Ui {
         self.wait_ready().await
     }
 
-    /// Focus a field and type into it with real key events (so input masks
+    /// Clear a field, then type into it with real key events (so input masks
     /// and validation handlers run as they would for a user).
     pub async fn fill(&self, selector: &str, text: &str) -> Result<()> {
+        self.wait_settled(selector).await?;
         let el = self.find(selector).await?;
+        // Replace, don't append to, any pre-filled value.
+        el.call_js_fn("function() { this.value = ''; }", false)
+            .await?;
         el.click().await?;
-        el.type_str(text).await?;
+        // chromiumoxide only has key definitions for ASCII: type ASCII runs as
+        // key presses and insert anything else (é, ô, ...) as text.
+        let mut ascii = String::new();
+        for c in text.chars() {
+            if c.is_ascii() {
+                ascii.push(c);
+                continue;
+            }
+            if !ascii.is_empty() {
+                el.type_str(&ascii).await?;
+                ascii.clear();
+            }
+            self.page
+                .execute(InsertTextParams::new(c.to_string()))
+                .await?;
+        }
+        if !ascii.is_empty() {
+            el.type_str(&ascii).await?;
+        }
+        if !text.is_ascii() {
+            // Inserted text fires `input` but no key events; let keyup-driven
+            // filters see the final value.
+            el.call_js_fn(
+                "function() { this.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true })); }",
+                false,
+            )
+            .await?;
+        }
         Ok(())
+    }
+
+    /// Press a key (e.g. "Escape", "Enter") with the element focused.
+    pub async fn press(&self, selector: &str, key: &str) -> Result<()> {
+        self.find(selector).await?.press_key(key).await?;
+        Ok(())
+    }
+
+    /// Choose an `<option>` by its visible label, firing `change` like a
+    /// user would.
+    pub async fn select(&self, selector: &str, label: &str) -> Result<()> {
+        self.find(selector).await?;
+        let js = format!(
+            r#"(() => {{
+                const s = document.querySelector({sel});
+                const o = [...s.options].find(o => o.text.trim() === {label});
+                if (!o) return [...s.options].map(o => o.text.trim()).join(" | ");
+                s.value = o.value;
+                s.dispatchEvent(new Event("change", {{ bubbles: true }}));
+                return null;
+            }})()"#,
+            sel = serde_json::to_string(selector)?,
+            label = serde_json::to_string(label)?,
+        );
+        let missing = self.eval_opt_string(&js).await?;
+        match missing {
+            None => Ok(()),
+            Some(options) => bail!("{selector:?} has no option {label:?}; options: {options}"),
+        }
+    }
+
+    /// Read a row of a label/value table, such as the facture totals in the
+    /// sidebar: `summary("Solde à payer:")` -> `"1272.21"`.
+    pub async fn summary(&self, label: &str) -> Result<String> {
+        let js = format!(
+            r#"(() => {{
+                const th = [...document.querySelectorAll("th")]
+                    .find(th => th.textContent.trim() === {label});
+                return th?.nextElementSibling?.textContent.trim() ?? null;
+            }})()"#,
+            label = serde_json::to_string(label)?,
+        );
+        let v = self.eval_opt_string(&js).await?;
+        v.with_context(|| format!("no summary row labelled {label:?}"))
+    }
+
+    /// Same as [`Ui::summary`], parsed as cents.
+    pub async fn summary_cents(&self, label: &str) -> Result<i64> {
+        let raw = self.summary(label).await?;
+        let (dollars, cents) = raw
+            .split_once('.')
+            .with_context(|| format!("{label:?} is not an amount: {raw:?}"))?;
+        let sign = if dollars.starts_with('-') { -1 } else { 1 };
+        let dollars: i64 = dollars.trim_start_matches('-').parse()?;
+        let cents: i64 = cents.parse()?;
+        Ok(sign * (dollars * 100 + cents))
     }
 
     pub async fn value(&self, selector: &str) -> Result<String> {
@@ -156,7 +281,7 @@ impl Ui {
             "document.querySelector({})?.value ?? null",
             serde_json::to_string(selector)?
         );
-        let v: Option<String> = self.page.evaluate(js).await?.into_value()?;
+        let v = self.eval_opt_string(&js).await?;
         v.with_context(|| format!("no element matches {selector:?}"))
     }
 
@@ -221,6 +346,16 @@ impl Ui {
             bail!("{e:#}\n  at: {at}\n  screenshot: {shot}");
         }
         self.assert_no_js_errors().await
+    }
+
+    /// Evaluate JS returning a string or `null`. (chromiumoxide reports a
+    /// `null` result as "no value", not as JSON null.)
+    async fn eval_opt_string(&self, js: &str) -> Result<Option<String>> {
+        let result = self.page.evaluate(js).await?;
+        match result.value() {
+            None | Some(serde_json::Value::Null) => Ok(None),
+            Some(_) => Ok(Some(result.into_value()?)),
+        }
     }
 
     async fn wait_ready(&self) -> Result<()> {
