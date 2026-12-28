@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
 use lmah_inventory_rs::server::{database::connect_to_url_with, routes::bootstrap::build_router};
@@ -92,12 +93,17 @@ impl Drop for TestApp {
     }
 }
 
+/// A fresh directory under the system temp dir. The counter matters: tests
+/// run in parallel and the clock alone (microseconds on macOS) can collide,
+/// letting one test delete another's database.
 pub fn unique_temp_dir(prefix: &str) -> Result<PathBuf> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("{prefix}-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("{prefix}-{}-{nanos}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     Ok(dir)
 }

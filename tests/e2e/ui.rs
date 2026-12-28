@@ -167,11 +167,23 @@ impl Ui {
 
     /// Click something that navigates (a link, a submit button) and wait for
     /// the next page to finish loading.
+    ///
+    /// Detects the new document rather than a URL change, since a POST can
+    /// redirect back to the very same URL.
     pub async fn click_and_wait(&self, selector: &str) -> Result<()> {
+        self.page.evaluate("window.__e2eOldDocument = true").await?;
         let before = self.page.url().await?;
         self.click(selector).await?;
         let start = Instant::now();
-        while self.page.url().await? == before {
+        loop {
+            // Errors are expected while the old document is torn down.
+            let still_old = self
+                .eval_opt_string("String(window.__e2eOldDocument === true)")
+                .await
+                .map_or(true, |v| v.as_deref() == Some("true"));
+            if !still_old {
+                break;
+            }
             if start.elapsed() > TIMEOUT {
                 bail!("clicking {selector:?} did not navigate away from {before:?}");
             }
@@ -274,6 +286,15 @@ impl Ui {
         let dollars: i64 = dollars.trim_start_matches('-').parse()?;
         let cents: i64 = cents.parse()?;
         Ok(sign * (dollars * 100 + cents))
+    }
+
+    pub async fn is_disabled(&self, selector: &str) -> Result<bool> {
+        self.find(selector).await?;
+        let js = format!(
+            "String(document.querySelector({}).disabled)",
+            serde_json::to_string(selector)?
+        );
+        Ok(self.eval_opt_string(&js).await?.as_deref() == Some("true"))
     }
 
     pub async fn value(&self, selector: &str) -> Result<String> {

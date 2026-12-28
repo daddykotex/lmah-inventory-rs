@@ -135,6 +135,7 @@ async fn choose_client(ui: &Ui, client_id: i64, search: &str) -> Result<i64> {
 async fn pay(ui: &Ui, facture: i64, amount: &str, payment_type: &str) -> Result<()> {
     ui.click_and_wait(&format!("a[href='/factures/{facture}/transactions']"))
         .await?;
+    let paid_before = ui.summary_cents("Total des paiements enregistrés:").await?;
     ui.click("#add-payment").await?;
     ui.fill("#new-payment-amount", amount).await?;
     ui.select("#new-payment-type", payment_type).await?;
@@ -152,14 +153,105 @@ async fn pay(ui: &Ui, facture: i64, amount: &str, payment_type: &str) -> Result<
     let paid = ui.summary_cents("Total des paiements enregistrés:").await?;
     let balance = ui.summary_cents("Solde à payer:").await?;
     anyhow::ensure!(
-        paid == dollars_to_cents(amount)?,
-        "paid {paid} for {amount}"
+        paid == paid_before + dollars_to_cents(amount)?,
+        "paid {paid} after paying {amount} on top of {paid_before}"
     );
     anyhow::ensure!(
         balance == total - paid,
         "balance {balance} != total {total} - paid {paid}"
     );
     Ok(())
+}
+
+/// From the client step of a new facture, create the client on the spot.
+/// Returns the new facture's id.
+async fn new_client_in_flow(
+    ui: &Ui,
+    facture_type: &str,
+    first: &str,
+    last: &str,
+    phone_digits: &str,
+) -> Result<i64> {
+    ui.click_and_wait(&format!(
+        "a[href='/factures/new/new-client?facture-type={facture_type}']"
+    ))
+    .await?;
+    ui.fill("#firstname", first).await?;
+    ui.fill("#lastname", last).await?;
+    ui.fill("#phone1", phone_digits).await?;
+    ui.click_and_wait("form.client-form button[type=submit]")
+        .await?;
+    let path = ui.path().await?;
+    anyhow::ensure!(path.ends_with("/select-event?success=true"), "{path}");
+    facture_id(&path)
+}
+
+/// From the event step of a new facture, create the event on the spot.
+async fn new_event_in_flow(
+    ui: &Ui,
+    facture: i64,
+    event_type: &str,
+    name: &str,
+    date: &str,
+) -> Result<()> {
+    ui.click_and_wait(&format!("a[href='/factures/{facture}/new-event']"))
+        .await?;
+    ui.select("#type", event_type).await?;
+    ui.fill("#name", name).await?;
+    ui.fill("#date", date).await?;
+    ui.press("#date", "Escape").await?; // close the date picker
+    ui.click_and_wait("form.evenement-form button[type=submit]")
+        .await?;
+    anyhow::ensure!(ui.path().await? == format!("/factures/{facture}/items?success=true"));
+    anyhow::ensure!(
+        ui.text("body").await?.contains(name),
+        "event not shown on the facture"
+    );
+    Ok(())
+}
+
+/// From the facture items page, add the "Alana" wedding dress (not a floor
+/// model, so it has to be ordered) with measurements.
+async fn add_alana(ui: &Ui, facture: i64, client_name: &str) -> Result<()> {
+    ui.click_and_wait(&format!("a[href^='/factures/{facture}/add-item']"))
+        .await?;
+    // Only wedding dresses, filtered by name.
+    for other in ["mom", "bal", "bouq", "other"] {
+        ui.click(&format!("input.product-type-checkbox[value='{other}']"))
+            .await?;
+    }
+    ui.fill("#search", "Alana").await?;
+    ui.click_and_wait(&format!(
+        ".one-product-card:has(a[href$='/add-item/{ALANA_ID}']) .card"
+    ))
+    .await?;
+    anyhow::ensure!(ui.path().await? == format!("/factures/{facture}/add-item/{ALANA_ID}"));
+    anyhow::ensure!(
+        ui.value("#price").await? == "1150.00",
+        "price not pre-filled"
+    );
+
+    ui.fill("#size", "8").await?;
+    ui.fill("#chest", "36").await?;
+    ui.fill("#waist", "28").await?;
+    ui.fill("#hips", "38").await?;
+    ui.fill("#color", "Ivoire").await?;
+    ui.click("button.set-client-name").await?;
+    anyhow::ensure!(ui.value("#beneficiary").await? == client_name);
+    ui.select("#notes-formula", "Taille demandée").await?;
+    anyhow::ensure!(ui.value("#notes").await?.contains("taille plus petite"));
+    ui.click_and_wait("form.itemform button[type=submit]")
+        .await?;
+    anyhow::ensure!(ui.path().await? == format!("/factures/{facture}/items?success=true"));
+    anyhow::ensure!(ui.text("main").await?.contains("Alana"), "item not listed");
+    anyhow::ensure!(ui.summary("Sous-total:").await? == "1150.00");
+    Ok(())
+}
+
+/// A date `days` from today, as `YYYY-MM-DD`. Event dates must not be in the
+/// past, so scenarios don't hard-code them.
+fn days_from_now(days: i64) -> String {
+    (time::OffsetDateTime::now_utc().date() + time::Duration::days(days)).to_string()
 }
 
 fn dollars_to_cents(amount: &str) -> Result<i64> {
@@ -178,48 +270,12 @@ async fn product_facture() -> Result<()> {
         start_facture(&ui, "Product").await?;
 
         // No existing client: create one from the facture flow.
-        ui.click_and_wait("a[href='/factures/new/new-client?facture-type=Product']")
-            .await?;
-        ui.fill("#firstname", "Julie").await?;
-        ui.fill("#lastname", "Gagnon").await?;
-        ui.fill("#phone1", "5145550101").await?;
-        ui.click_and_wait("form.client-form button[type=submit]")
-            .await?;
-        let path = ui.path().await?;
-        anyhow::ensure!(path.ends_with("/select-event?success=true"), "{path}");
-        let facture = facture_id(&path)?;
+        let facture = new_client_in_flow(&ui, "Product", "Julie", "Gagnon", "5145550101").await?;
 
         ui.click_and_wait("a.btn-warning[href$='/items']").await?; // Aucun événement
         anyhow::ensure!(ui.path().await? == format!("/factures/{facture}/items"));
 
-        // Pick the dress: only wedding dresses, filtered by name.
-        ui.click_and_wait(&format!("a[href^='/factures/{facture}/add-item']"))
-            .await?;
-        for other in ["mom", "bal", "bouq", "other"] {
-            ui.click(&format!("input.product-type-checkbox[value='{other}']"))
-                .await?;
-        }
-        ui.fill("#search", "Alana").await?;
-        ui.click_and_wait(&format!(
-            ".one-product-card:has(a[href$='/add-item/{ALANA_ID}']) .card"
-        ))
-        .await?;
-        anyhow::ensure!(ui.path().await? == format!("/factures/{facture}/add-item/{ALANA_ID}"));
-        anyhow::ensure!(ui.value("#price").await? == "1150.00", "price not pre-filled");
-
-        ui.fill("#size", "8").await?;
-        ui.fill("#chest", "36").await?;
-        ui.fill("#waist", "28").await?;
-        ui.fill("#hips", "38").await?;
-        ui.fill("#color", "Ivoire").await?;
-        ui.click("button.set-client-name").await?;
-        anyhow::ensure!(ui.value("#beneficiary").await? == "Julie Gagnon");
-        ui.select("#notes-formula", "Taille demandée").await?;
-        anyhow::ensure!(ui.value("#notes").await?.contains("taille plus petite"));
-        ui.click_and_wait("form.itemform button[type=submit]").await?;
-        anyhow::ensure!(ui.path().await? == format!("/factures/{facture}/items?success=true"));
-        anyhow::ensure!(ui.text("main").await?.contains("Alana"), "item not listed");
-        anyhow::ensure!(ui.summary("Sous-total:").await? == "1150.00");
+        add_alana(&ui, facture, "Julie Gagnon").await?;
 
         pay(&ui, facture, "500.00", "Visa").await?;
 
@@ -259,19 +315,14 @@ async fn location_facture() -> Result<()> {
         let facture = choose_client(&ui, client, "Roy").await?;
 
         // Create the event from the facture flow.
-        ui.click_and_wait(&format!("a[href='/factures/{facture}/new-event']"))
-            .await?;
-        ui.select("#type", "Mariage").await?;
-        ui.fill("#name", "Mariage Roy-Lavoie").await?;
-        ui.fill("#date", "2027-06-12").await?;
-        ui.press("#date", "Escape").await?; // close the date picker
-        ui.click_and_wait("form.evenement-form button[type=submit]")
-            .await?;
-        anyhow::ensure!(ui.path().await? == format!("/factures/{facture}/items?success=true"));
-        anyhow::ensure!(
-            ui.text("body").await?.contains("Mariage Roy-Lavoie"),
-            "event not shown on the facture"
-        );
+        new_event_in_flow(
+            &ui,
+            facture,
+            "Mariage",
+            "Mariage Roy-Lavoie",
+            &days_from_now(180),
+        )
+        .await?;
 
         // Location factures go straight to the "Location" item form.
         ui.click_and_wait(&format!("a[href^='/factures/{facture}/add-item']"))
@@ -376,6 +427,128 @@ async fn alteration_facture() -> Result<()> {
         .await?;
         anyhow::ensure!(price == 8_000 && rebate == Some(1_000));
         anyhow::ensure!(notes.as_deref() == Some("Bord de robe"));
+        Ok(())
+    })
+    .await
+}
+
+/// The full life of a product facture: new client and new event created in
+/// the flow, a dress to order, a deposit, every status of the order recorded
+/// up to the final one, then the remaining balance paid.
+#[tokio::test(flavor = "multi_thread")]
+async fn product_facture_full_lifecycle() -> Result<()> {
+    let app = TestApp::spawn().await?;
+    let ui = Ui::login(&app.base).await?;
+
+    ui.scenario("product_facture_full_lifecycle", async {
+        start_facture(&ui, "Product").await?;
+        let facture =
+            new_client_in_flow(&ui, "Product", "Émilie", "Bergeron", "4185550104").await?;
+        let wedding = days_from_now(240);
+        new_event_in_flow(&ui, facture, "Mariage", "Mariage Bergeron-Fortin", &wedding).await?;
+        add_alana(&ui, facture, "Émilie Bergeron").await?;
+
+        // Deposit.
+        pay(&ui, facture, "400.00", "Mastercard").await?;
+
+        // Open the item.
+        ui.click_and_wait(&format!("a[href='/factures/{facture}/items']"))
+            .await?;
+        ui.click_and_wait(&format!("a.btn[href^='/factures/{facture}/items/']"))
+            .await?;
+        let path = ui.path().await?;
+        let item: i64 = path
+            .rsplit('/')
+            .next()
+            .and_then(|id| id.parse().ok())
+            .ok_or_else(|| anyhow::anyhow!("not an item page: {path}"))?;
+        let history = "table.table-borderless";
+        anyhow::ensure!(
+            ui.text(history).await?.contains("1. À commander"),
+            "a dress that isn't a floor model starts as to-order: {:?}",
+            ui.text(history).await?
+        );
+
+        // Walk the to-order flow to its final state:
+        // (transition offered in the modal, date, resulting history line)
+        let steps = [
+            (
+                "Enregister une date de commande",
+                "2026-01-10",
+                "2. Commande placée le: 2026-01-10",
+            ),
+            (
+                "Enregistrer une date attendue de livraison",
+                "2026-02-15",
+                "3. Livraison attendue le:: 2026-02-15",
+            ),
+            (
+                "Enregister une date de réception",
+                "2026-03-01",
+                "4. Date de réception: 2026-03-01",
+            ),
+            (
+                "Enregistrer une date de sortie",
+                "2026-05-20",
+                "5. Sortie le: 2026-05-20",
+            ),
+        ];
+        let change_status = format!("button[data-target='#state-modal-{item}']");
+        for (transition, date, recorded) in steps {
+            ui.click(&change_status).await?;
+            ui.select(&format!("#type-{item}"), transition).await?;
+            ui.fill(&format!("#date-{item}"), date).await?;
+            ui.press(&format!("#date-{item}"), "Escape").await?;
+            ui.click_and_wait(&format!("#state-modal-{item} button[type=submit]"))
+                .await?;
+            anyhow::ensure!(
+                ui.path().await? == format!("/factures/{facture}/items/{item}?success=true"),
+                "after recording {transition:?}: {}",
+                ui.path().await?
+            );
+            let text = ui.text(history).await?;
+            anyhow::ensure!(text.contains(recorded), "missing {recorded:?} in {text:?}");
+        }
+        // "Sortie" is final: nothing left to record.
+        anyhow::ensure!(
+            ui.is_disabled(&change_status).await?,
+            "status change still possible after the final state"
+        );
+
+        // Pay the rest.
+        ui.click_and_wait(&format!("a[href='/factures/{facture}/items']"))
+            .await?;
+        let balance = ui.summary("Solde à payer:").await?;
+        pay(&ui, facture, &balance, "Interac").await?;
+        anyhow::ensure!(ui.summary("Solde à payer:").await? == "0.00");
+
+        let statuts: Vec<(String, String)> = sqlx::query_as(
+            "SELECT statut_type, date FROM statuts WHERE facture_item_id = ? ORDER BY id",
+        )
+        .bind(item)
+        .fetch_all(&app.pool)
+        .await?;
+        let expected = [
+            ("PlaceOrder", "2026-01-10"),
+            ("RecordExpectedDeliveryDate", "2026-02-15"),
+            ("RecordReceptionDate", "2026-03-01"),
+            ("RecordingOutDate", "2026-05-20"),
+        ];
+        anyhow::ensure!(
+            statuts
+                .iter()
+                .map(|(t, d)| (t.as_str(), d.as_str()))
+                .eq(expected),
+            "statuts = {statuts:?}"
+        );
+        let (event_name, payments): (String, i64) = sqlx::query_as(
+            "SELECT e.name, (SELECT COUNT(*) FROM payments p WHERE p.facture_id = f.id)
+             FROM factures f JOIN events e ON e.id = f.event_id WHERE f.id = ?",
+        )
+        .bind(facture)
+        .fetch_one(&app.pool)
+        .await?;
+        anyhow::ensure!(event_name == "Mariage Bergeron-Fortin" && payments == 2);
         Ok(())
     })
     .await
